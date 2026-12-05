@@ -13,11 +13,11 @@ Navlight is a Windows desktop registration system for a rogaine event. It uses a
 - Windows is required
 - all PCs should be on the same local network
 - if you are installing `HostAndClient`, the host PC should have a DHCP reservation configured on the router so its IP address stays stable
-- if you are installing a client PC, you need the host PC hostname, normally `navlighthost`
+- `HostAndClient` and `ClientOnly` default to database host `192.168.1.110`; change it if the host uses a different reserved IP address or hostname
 
-Navlight does not change the PC network configuration during install. For a host install, create the router DHCP reservation first. The installer will stop if that has not been done.
+Navlight does not change the PC network configuration during install. For a host install, create the router DHCP reservation first and confirm it in the installer. Reserve `192.168.1.110` for the host only if it is valid and available on your router's subnet.
 
-For host installs, the installer also checks that the configured hostname resolves locally and that `ping navlighthost` succeeds before the install continues.
+For host installs, the installer also checks that the configured database host responds to ping. This check does not verify that the address belongs to the host PC or that a reservation exists.
 
 For `SingleUser` installs, no router or network host setup is required. The app and MySQL database are installed on the same PC and the app connects to `localhost`.
 
@@ -35,6 +35,14 @@ Download the installer bundle from GitHub Releases:
 
 The release ZIP asset name includes the version, for example `navlight-registration-v1.0.0-win-x64.zip`.
 
+Alternatively, run the downloader from this repository or an extracted release bundle:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Download-LatestInstall.ps1
+```
+
+It downloads the latest non-prerelease Windows installer EXE to the current working folder. Run the downloaded EXE to install Navlight. Use `-OutputDirectory "C:\some\folder"` to choose another folder. An existing file is not overwritten. Internet access is needed for the download, but not for running Navlight on the event network.
+
 After extracting the ZIP, the preferred installer is `navreg-installer.exe`, which uses standard Windows dialogs and does not require running PowerShell during install.
 
 `install-navlight-gui.ps1` and `install-navlight.ps1` are still included for compatibility and command-line automation.
@@ -47,7 +55,7 @@ You can also build a single installer EXE from the ZIP:
 
 By default this finds the newest release ZIP in `dist\` and produces an EXE such as `dist\navreg-installer-v1.0.0-win-x64.exe`.
 
-The ZIP also includes `get-dhcp-reservation-info.ps1`, which prints the current adapter, IPv4 address, gateway, and MAC address to use when creating the router DHCP reservation for `navlighthost`.
+The ZIP also includes `get-dhcp-reservation-info.ps1`, which prints the current adapter, IPv4 address, gateway, and MAC address to use when creating the router DHCP reservation for the host PC.
 
 ## Host install
 
@@ -80,10 +88,10 @@ powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode Hos
 The installer will:
 
 - prompt for the install folder
-- prompt for the host name that other PCs should use
+- prompt for the host IP address or hostname that other PCs should use
 - show the current adapter, IPv4 address, and MAC address to help confirm the router reservation
 - ask you to confirm that the DHCP reservation already exists
-- verify that the host name resolves and responds to ping before continuing
+- verify that the configured host responds to ping before continuing
 - use the embedded MySQL package automatically
 - install the app and database files
 - install the sample `Entries.xlsx` spreadsheet in the app's `EntryLists` folder
@@ -177,7 +185,7 @@ powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode Cli
 The installer will prompt for:
 
 - the install folder
-- the host PC hostname, normally `navlighthost`
+- the host PC's reserved IP address or hostname, defaulting to `192.168.1.110`
 - the embedded MySQL package is used automatically
 
 ## Notes

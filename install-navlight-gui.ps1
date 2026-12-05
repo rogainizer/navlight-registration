@@ -63,7 +63,7 @@ $form.Controls.Add($lblDbHost)
 $txtDbHost = New-Object System.Windows.Forms.TextBox
 $txtDbHost.Location = New-Object System.Drawing.Point(180, ($y - 3))
 $txtDbHost.Size = New-Object System.Drawing.Size(220, 24)
-$txtDbHost.Text = "navlighthost"
+$txtDbHost.Text = "192.168.1.110"
 $form.Controls.Add($txtDbHost)
 
 $y += 38
@@ -209,8 +209,8 @@ function Update-UiForMode {
         $txtDbHost.Enabled = $false
     }
     else {
-        if (-not $txtDbHost.Enabled -and [string]::IsNullOrWhiteSpace($txtDbHost.Text)) {
-            $txtDbHost.Text = "navlighthost"
+        if (-not $txtDbHost.Enabled -and $txtDbHost.Text -eq "localhost") {
+            $txtDbHost.Text = "192.168.1.110"
         }
 
         $txtDbHost.Enabled = $true
@@ -263,7 +263,7 @@ $btnInstall.add_Click({
     }
 
     if ($mode -ne "SingleUser" -and [string]::IsNullOrWhiteSpace($databaseHost)) {
-        [System.Windows.Forms.MessageBox]::Show($form, "Please enter the database host name.", "Validation", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+        [System.Windows.Forms.MessageBox]::Show($form, "Please enter the database host name or IP address.", "Validation", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
         return
     }
 

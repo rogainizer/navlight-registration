@@ -145,7 +145,7 @@ internal sealed class InstallerForm : Form
     private readonly ComboBox _modeCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox _installRootText = new();
     private readonly Button _browseInstallRootButton = new() { Text = "Browse..." };
-    private readonly TextBox _databaseServerText = new() { Text = "navlighthost" };
+    private readonly TextBox _databaseServerText = new() { Text = InstallerEngine.DefaultDatabaseServer };
     private readonly NumericUpDown _databasePortUpDown = new() { Minimum = 1, Maximum = 65535, Value = 3306 };
     private readonly TextBox _databaseNameText = new() { Text = "navlight-registration" };
     private readonly TextBox _databaseUserText = new() { Text = "root" };
@@ -263,7 +263,7 @@ internal sealed class InstallerForm : Form
         {
             if (!_databaseServerText.Enabled && string.Equals(_databaseServerText.Text, "localhost", StringComparison.OrdinalIgnoreCase))
             {
-                _databaseServerText.Text = "navlighthost";
+                _databaseServerText.Text = InstallerEngine.DefaultDatabaseServer;
             }
 
             _databaseServerText.Enabled = true;
@@ -353,7 +353,7 @@ internal sealed class InstallerForm : Form
 
         if (mode != InstallMode.SingleUser && string.IsNullOrWhiteSpace(databaseServer))
         {
-            throw new InvalidOperationException("Please enter the database host name.");
+            throw new InvalidOperationException("Please enter the database host name or IP address.");
         }
 
         if (string.IsNullOrWhiteSpace(databaseName))
@@ -396,6 +396,8 @@ internal sealed class InstallerForm : Form
 
 internal static class InstallerEngine
 {
+    internal const string DefaultDatabaseServer = "192.168.1.110";
+
     public static bool HasExistingInstallation(string installRoot)
     {
         if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(Path.GetFullPath(installRoot)))
@@ -468,14 +470,14 @@ internal static class InstallerEngine
         var resolvedDatabaseServer = options.Mode switch
         {
             InstallMode.SingleUser => "localhost",
-            _ => string.IsNullOrWhiteSpace(options.DatabaseServer) ? "navlighthost" : options.DatabaseServer
+            _ => string.IsNullOrWhiteSpace(options.DatabaseServer) ? DefaultDatabaseServer : options.DatabaseServer
         };
 
         if (options.Mode == InstallMode.HostAndClient)
         {
             if (string.IsNullOrWhiteSpace(resolvedDatabaseServer))
             {
-                throw new InvalidOperationException("Host installs require a client-facing host name.");
+                throw new InvalidOperationException("Host installs require a client-facing host name or IP address.");
             }
 
             if (!options.DhcpReservationConfirmed)
@@ -483,10 +485,10 @@ internal static class InstallerEngine
                 throw new InvalidOperationException("Host install stopped. Create the DHCP reservation on the router first.");
             }
 
-            progress.Report($"Checking hostname '{resolvedDatabaseServer}'...");
+            progress.Report($"Checking database host '{resolvedDatabaseServer}'...");
             if (!PingHost(resolvedDatabaseServer))
             {
-                throw new InvalidOperationException($"Host install stopped. Ping to '{resolvedDatabaseServer}' failed. Confirm the router reservation and local DNS entry exist.");
+                throw new InvalidOperationException($"Host install stopped. Ping to '{resolvedDatabaseServer}' failed. Confirm the host address and router reservation, and check local DNS if using a hostname.");
             }
         }
 

@@ -3,7 +3,7 @@ param(
     [ValidateSet("ClientOnly", "HostAndClient", "SingleUser")]
     [string]$InstallMode,
     [string]$InstallRoot,
-    [string]$DatabaseServer = "navlighthost",
+    [string]$DatabaseServer = "192.168.1.110",
     [int]$DatabasePort = 3306,
     [string]$DatabaseName = "navlight-registration",
     [string]$DatabaseUser = "root",
@@ -315,7 +315,7 @@ if ($InstallMode -eq "ClientOnly" -and [string]::IsNullOrWhiteSpace($DatabaseSer
         throw "DatabaseServer is required for ClientOnly mode when running with -NonInteractive."
     }
     else {
-        $DatabaseServer = Read-RequiredValue -Prompt "Enter the database host name" -DefaultValue "navlighthost"
+        $DatabaseServer = Read-RequiredValue -Prompt "Enter the database host name or IP address" -DefaultValue "192.168.1.110"
     }
 }
 
@@ -338,7 +338,7 @@ $resolvedDatabaseServer = if ($InstallMode -eq "SingleUser") {
     "localhost"
 }
 elseif ([string]::IsNullOrWhiteSpace($DatabaseServer)) {
-    "navlighthost"
+    "192.168.1.110"
 }
 else {
     $DatabaseServer
@@ -357,7 +357,7 @@ if ($InstallMode -eq "HostAndClient") {
 
     if ($NonInteractive) {
         if ([string]::IsNullOrWhiteSpace($resolvedDatabaseServer)) {
-            throw "Host installs require a client-facing host name when running with -NonInteractive."
+            throw "Host installs require a client-facing host name or IP address when running with -NonInteractive."
         }
 
         if (-not $DhcpReservationConfirmed) {
@@ -365,9 +365,9 @@ if ($InstallMode -eq "HostAndClient") {
         }
     }
     else {
-        $resolvedDatabaseServer = Read-ValueWithDefault -Prompt "Host name for other client PCs to use" -DefaultValue $resolvedDatabaseServer
+        $resolvedDatabaseServer = Read-ValueWithDefault -Prompt "Host name or IP address for other client PCs to use" -DefaultValue $resolvedDatabaseServer
         if ([string]::IsNullOrWhiteSpace($resolvedDatabaseServer)) {
-            throw "Host installs require a client-facing host name."
+            throw "Host installs require a client-facing host name or IP address."
         }
 
         $reservationConfirmed = Read-YesNo -Prompt "Have you already created a DHCP reservation on the router for this host so clients will always use $resolvedDatabaseServer" -DefaultValue $false
@@ -376,10 +376,10 @@ if ($InstallMode -eq "HostAndClient") {
         }
     }
 
-    Write-Host "Checking that hostname '$resolvedDatabaseServer' resolves on this PC..."
+    Write-Host "Checking that database host '$resolvedDatabaseServer' responds to ping..."
     $hostPingSucceeded = Test-Connection -ComputerName $resolvedDatabaseServer -Count 1 -Quiet -ErrorAction SilentlyContinue
     if (-not $hostPingSucceeded) {
-        throw "Host install stopped. Ping to '$resolvedDatabaseServer' failed. Confirm the router reservation and local DNS entry exist, then rerun the installer."
+        throw "Host install stopped. Ping to '$resolvedDatabaseServer' failed. Confirm the host address and router reservation, and check local DNS if using a hostname."
     }
 }
 

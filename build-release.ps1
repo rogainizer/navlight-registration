@@ -156,6 +156,7 @@ Copy-Item -LiteralPath (Join-Path $registrationRoot "database\schema.sql") -Dest
 Copy-Item -LiteralPath (Join-Path $registrationRoot "database\test-data.sql") -Destination (Join-Path $databaseTargetDir "test-data.sql")
 Copy-Item -LiteralPath (Join-Path $registrationRoot "Navlight.Registration.App\EntryLists\Entries.xlsx") -Destination (Join-Path $samplesTargetDir "Entries.xlsx")
 Copy-Item -LiteralPath (Join-Path $registrationRoot "get-dhcp-reservation-info.ps1") -Destination (Join-Path $bundleRoot "get-dhcp-reservation-info.ps1")
+Copy-Item -LiteralPath (Join-Path $repoRoot "Download-LatestInstall.ps1") -Destination (Join-Path $bundleRoot "Download-LatestInstall.ps1")
 Copy-Item -LiteralPath (Join-Path $repoRoot "install-navlight.ps1") -Destination (Join-Path $bundleRoot "install-navlight.ps1")
 Copy-Item -LiteralPath (Join-Path $repoRoot "install-navlight-gui.ps1") -Destination (Join-Path $bundleRoot "install-navlight-gui.ps1")
 Copy-Item -LiteralPath (Join-Path $repoRoot "Find-NavlightReaderPort.ps1") -Destination (Join-Path $utilitiesTargetDir "Find-NavlightReaderPort.ps1")
@@ -173,6 +174,7 @@ Files:
 - install-navlight-gui.ps1 : GUI installer using standard Windows dialogs
 - install-navlight.ps1 : installs ClientOnly, HostAndClient, or SingleUser roles
 - get-dhcp-reservation-info.ps1 : shows the host PC IPv4 and MAC address for router DHCP reservation setup
+- Download-LatestInstall.ps1 : downloads the latest Windows installer EXE from GitHub
 - payload\Navlight.Registration.App : published desktop app
 - payload\Database : MySQL setup/start/stop scripts and schema files
 - payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a private LAN
@@ -189,11 +191,11 @@ The installer does not require elevation unless you choose a protected install f
 Examples:
 navreg-installer.exe
 powershell -ExecutionPolicy Bypass -File .\install-navlight-gui.ps1
-powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode ClientOnly -DatabaseServer navlighthost
+powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode ClientOnly -DatabaseServer 192.168.1.110
 powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode HostAndClient
 powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode SingleUser
 
-Host installs default the app configuration to navlighthost, ask for the host name that client PCs should use, and stop if you have not already created a DHCP reservation on the router.
+HostAndClient and ClientOnly installs default the database host to 192.168.1.110. Change it if the host uses another address or hostname. Host installs require confirmation of the router DHCP reservation.
 SingleUser installs configure the app to use localhost and do not require any router setup.
 "@ | Set-Content -Path $readmePath -Encoding ASCII
 
