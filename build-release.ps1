@@ -148,6 +148,7 @@ New-Item -ItemType Directory -Path $samplesTargetDir | Out-Null
 New-Item -ItemType Directory -Path $utilitiesTargetDir | Out-Null
 
 Copy-Item -LiteralPath (Join-Path $registrationRoot "Navlight.Registration.App\appsettings.example.json") -Destination (Join-Path $appTargetDir "appsettings.example.json")
+Copy-Item -LiteralPath (Join-Path $repoRoot "Diagnose-NavlightClient.ps1") -Destination (Join-Path $appTargetDir "Diagnose-NavlightClient.ps1")
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\setup-mysql.ps1") -Destination (Join-Path $databaseTargetDir "setup-mysql.ps1")
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\start-mysql.ps1") -Destination (Join-Path $databaseTargetDir "start-mysql.ps1")
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\stop-mysql.ps1") -Destination (Join-Path $databaseTargetDir "stop-mysql.ps1")
@@ -176,6 +177,7 @@ Files:
 - get-dhcp-reservation-info.ps1 : shows the host PC IPv4 and MAC address for router DHCP reservation setup
 - Download-LatestInstall.ps1 : downloads the latest Windows installer EXE from GitHub
 - payload\Navlight.Registration.App : published desktop app
+- payload\Navlight.Registration.App\Diagnose-NavlightClient.ps1 : diagnose client database connectivity
 - payload\Database : MySQL setup/start/stop scripts and schema files
 - payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a private LAN
 - payload\Samples\Entries.xlsx : sample spreadsheet installed for HostAndClient and SingleUser

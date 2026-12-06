@@ -107,9 +107,9 @@ After installing `HostAndClient` and reserving the host's IP address on the rout
 powershell -ExecutionPolicy Bypass -File "C:\path\to\NavlightRegistration\Database\StartMultiUserHostServer.ps1"
 ```
 
-The script starts MySQL, temporarily allows TCP access from the local subnet on the Windows Private network profile, creates or updates the `navlight` client account, and temporarily configures the host app to use `localhost`. Enter a client password using printable ASCII characters when prompted; rerunning the script resets that account's password.
+The script selects the network matching the configured host address, or asks you to select one if it cannot identify it. If that network is Public, it asks for confirmation before temporarily changing it to Private. This changes Windows firewall behavior for other applications too; only confirm on a trusted network. The script starts MySQL, creates a temporary remote `root` account using the host's root password, temporarily allows TCP access from the local subnet on all Private network interfaces, and temporarily configures the host app to use `localhost`.
 
-Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script stops its MySQL server, removes its firewall rule, and restores the host app's original database server setting. Close the PowerShell window after the script finishes. The client account remains available for the next session. Existing firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. Closing the window forcibly or a power failure can prevent cleanup; check the firewall and host app settings if that happens.
+Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script removes its firewall rule and temporary remote root account, stops its MySQL server, and restores the host app's original database server setting and any network profile it changed. Close the PowerShell window after the script finishes. Existing accounts and firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. If a remote `root` account already exists, the script stops rather than changing it. Closing the window forcibly or a power failure can prevent cleanup; check the remote root account, firewall, network profile, and host app settings if that happens.
 
 If you previously ran the older script, remove its rule from an Administrator PowerShell window, substituting your configured port if it is not 3306:
 
@@ -117,7 +117,17 @@ If you previously ran the older script, remove its rule from an Administrator Po
 Remove-NetFirewallRule -Name "NavlightMultiUserMySQL-3306"
 ```
 
-Install each other PC as `ClientOnly`, using the host's reserved IP, configured database port and name, user `navlight`, and the password entered above. Keep the router disconnected from the internet and use a trusted network: connections are not encrypted, and anyone with the client credentials can modify event data. Set the host's network profile to Private and do not forward the database port from the router.
+Install each other PC as `ClientOnly`, using the host's reserved IP, configured database port and name, user `root`, and the host's root password. Update existing clients that use `navlight` to use these root credentials. **Root has full database administration privileges, and connections are not encrypted.** Use a strong root password, keep the router disconnected from the internet, and use only a trusted network. Set the host's network profile to Private and do not forward the database port from the router. A previously created `navlight` account is not removed automatically.
+
+### Diagnose a client connection
+
+On the client PC, open PowerShell and run the installed diagnostic (replace the path with your installation folder):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\path\to\NavlightRegistration\Navlight.Registration.App\Diagnose-NavlightClient.ps1"
+```
+
+For an existing installation without the script, copy `Diagnose-NavlightClient.ps1` to the client and pass `-SettingsPath "C:\path\to\NavlightRegistration\Navlight.Registration.App\appsettings.json"`. It checks the configured server, network profile, DNS and TCP port without displaying the password. If `mysql.exe` is available on the client, it also tests authentication and database access; otherwise it explicitly reports that login was not tested. Supply `-MySqlClientPath "C:\path\to\mysql.exe"` to use a specific client. Review IP addresses and usernames before sharing the output.
 
 ## Single user install
 

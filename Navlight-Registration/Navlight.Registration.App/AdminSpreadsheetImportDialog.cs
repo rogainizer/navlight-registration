@@ -31,13 +31,14 @@ public sealed class AdminSpreadsheetImportDialog : Form
         Text = "Load Teams from File";
         NavlightBranding.ApplyWindowIcon(this);
         StartPosition = FormStartPosition.CenterParent;
-        MinimumSize = new Size(780, 600);
-        Width = 820;
-        Height = 650;
+        MinimumSize = new Size(700, 500);
+        Width = 900;
+        Height = 760;
 
         var rootLayout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             ColumnCount = 1,
             RowCount = 4,
             Padding = new Padding(16)
@@ -183,6 +184,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
             Dock = DockStyle.Fill,
             BackColor = Color.White,
             Padding = new Padding(12),
+            MinimumSize = new Size(0, 80),
             AutoScroll = true
         };
 
@@ -199,7 +201,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
             AutoSize = true,
-            WrapContents = false,
+            WrapContents = true,
             Margin = new Padding(0)
         };
 
@@ -238,10 +240,52 @@ public sealed class AdminSpreadsheetImportDialog : Form
         rootLayout.Controls.Add(summaryPanel, 0, 2);
         rootLayout.Controls.Add(buttonPanel, 0, 3);
 
-        Controls.Add(rootLayout);
+        rootLayout.SizeChanged += (_, _) =>
+        {
+            var contentWidth = Math.Max(1, rootLayout.ClientSize.Width - rootLayout.Padding.Horizontal);
+            _instructionsLabel.MaximumSize = new Size(Math.Min(680, contentWidth), 0);
+            _summaryLabel.MaximumSize = new Size(Math.Min(660, Math.Max(1, contentWidth - summaryPanel.Padding.Horizontal)), 0);
+        };
+        var viewport = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true
+        };
+        viewport.Resize += (_, _) => rootLayout.MinimumSize = new Size(0, viewport.ClientSize.Height);
+        rootLayout.Layout += (_, _) =>
+        {
+            var minimumWidth = rootLayout.GetPreferredSize(Size.Empty).Width;
+            if (viewport.AutoScrollMinSize.Width != minimumWidth)
+            {
+                viewport.AutoScrollMinSize = new Size(minimumWidth, 0);
+            }
+        };
+        viewport.Controls.Add(rootLayout);
+        Controls.Add(viewport);
         _fileTypeComboBox.SelectedIndexChanged += FileTypeComboBox_SelectedIndexChanged;
         AcceptButton = _importButton;
         CancelButton = _cancelButton;
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        FitToWorkingArea(Screen.FromControl(Owner ?? this).WorkingArea);
+        base.OnShown(e);
+    }
+
+    internal void FitToWorkingArea(Rectangle workingArea)
+    {
+        MinimumSize = new Size(
+            Math.Min(MinimumSize.Width, workingArea.Width),
+            Math.Min(MinimumSize.Height, workingArea.Height));
+
+        var width = Math.Min(Width, workingArea.Width);
+        var height = Math.Min(Height, workingArea.Height);
+        Bounds = new Rectangle(
+            Math.Clamp(Left, workingArea.Left, workingArea.Right - width),
+            Math.Clamp(Top, workingArea.Top, workingArea.Bottom - height),
+            width,
+            height);
     }
 
     private void FileTypeComboBox_SelectedIndexChanged(object? sender, EventArgs e)
@@ -264,6 +308,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
         var isNavlight = _fileTypeComboBox.SelectedIndex == 1;
         using var dialog = new OpenFileDialog
         {
+            InitialDirectory = AppContext.BaseDirectory,
             Filter = isNavlight
                 ? "CSV files (*.csv)|*.csv|All Files (*.*)|*.*"
                 : "Excel Workbook (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|All Files (*.*)|*.*",

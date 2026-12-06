@@ -7,6 +7,112 @@ namespace Navlight.Registration.App.Tests;
 public sealed class AdminSpreadsheetImportDialogTests
 {
     [Fact]
+    public void LoadDialog_FitsSmallWorkingAreaAndCanScroll()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var dialog = new AdminSpreadsheetImportDialog(new DatabaseOptions());
+                using var font = new Font("Segoe UI", 28f);
+                dialog.Font = font;
+                dialog.StartPosition = FormStartPosition.Manual;
+                dialog.Location = new Point(400, 300);
+                var workingArea = new Rectangle(100, 50, 640, 300);
+                dialog.FitToWorkingArea(workingArea);
+                dialog.CreateControl();
+                dialog.PerformLayout();
+
+                Assert.True(workingArea.Contains(dialog.Bounds), $"Dialog {dialog.Bounds} exceeds {workingArea}.");
+                var viewport = Assert.IsType<Panel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                var root = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
+                Assert.True(viewport.AutoScroll);
+                var footer = Assert.IsType<FlowLayoutPanel>(root.GetControlFromPosition(0, 3));
+                Assert.True(viewport.VerticalScroll.Visible, "The dialog cannot scroll to controls below the visible area.");
+                Assert.True(root.ClientRectangle.Contains(footer.Bounds), $"The footer is outside the scrollable content: root {root.ClientRectangle}, footer {footer.Bounds}, viewport {viewport.ClientRectangle}, display {viewport.DisplayRectangle}.");
+                Assert.True(viewport.DisplayRectangle.Contains(root.Bounds), "The content is outside the scrollable area.");
+                var fields = Assert.IsType<TableLayoutPanel>(root.GetControlFromPosition(0, 1));
+                var summary = Assert.IsType<Panel>(root.GetControlFromPosition(0, 2));
+                foreach (Control control in fields.Controls)
+                {
+                    Assert.True(fields.ClientRectangle.Contains(control.Bounds), $"Field '{control.Text}' is clipped.");
+                }
+                Assert.True(summary.Height >= 80 && summary.Top >= fields.Bottom && footer.Top >= summary.Bottom,
+                    "The fields, summary and actions overlap.");
+                foreach (Control control in footer.Controls)
+                {
+                    Assert.True(footer.ClientRectangle.Contains(control.Bounds), $"Action '{control.Text}' is clipped.");
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    [Theory]
+    [InlineData(15f)]
+    [InlineData(20f)]
+    [InlineData(28f)]
+    [InlineData(34f)]
+    public void LoadDialog_FieldsAndActionsFitAtLargerFonts(float fontSize)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var dialog = new AdminSpreadsheetImportDialog(new DatabaseOptions());
+                using var font = new Font("Segoe UI", fontSize);
+                dialog.Font = font;
+                dialog.CreateControl();
+                dialog.PerformLayout();
+
+                var viewport = Assert.IsType<Panel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                var root = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
+                var fields = Assert.IsType<TableLayoutPanel>(root.GetControlFromPosition(0, 1));
+                var footer = Assert.IsType<FlowLayoutPanel>(root.GetControlFromPosition(0, 3));
+                if (fontSize == 15f)
+                {
+                    Assert.True(viewport.ClientRectangle.Contains(root.Bounds), "The default layout should fit without scrolling.");
+                }
+                foreach (Control control in fields.Controls)
+                {
+                    Assert.True(fields.ClientRectangle.Contains(control.Bounds), $"Field '{control.Text}' is clipped.");
+                }
+
+                Assert.True(root.ClientRectangle.Contains(footer.Bounds), $"The footer is clipped: root {root.ClientRectangle}, footer {footer.Bounds}, dialog {dialog.Size}.");
+                foreach (Control control in footer.Controls)
+                {
+                    Assert.True(footer.ClientRectangle.Contains(control.Bounds), $"Action '{control.Text}' is clipped.");
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    [Fact]
     public void ImportFailure_RemainsVisibleAfterControlsAreReenabled()
     {
         var path = Path.GetTempFileName();
@@ -19,7 +125,8 @@ public sealed class AdminSpreadsheetImportDialogTests
                 try
                 {
                     using var dialog = new AdminSpreadsheetImportDialog(new DatabaseOptions());
-                    var root = Assert.IsType<TableLayoutPanel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                    var viewport = Assert.IsType<Panel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                    var root = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
                     var fileLayout = Assert.IsType<TableLayoutPanel>(root.GetControlFromPosition(0, 1));
                     var eventName = Assert.IsType<TextBox>(fileLayout.GetControlFromPosition(1, 0));
                     var fileType = Assert.IsType<ComboBox>(fileLayout.GetControlFromPosition(1, 2));
@@ -79,7 +186,8 @@ public sealed class AdminSpreadsheetImportDialogTests
                 dialog.CreateControl();
                 dialog.PerformLayout();
 
-                var root = Assert.IsType<TableLayoutPanel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                var viewport = Assert.IsType<Panel>(Assert.Single(dialog.Controls.Cast<Control>()));
+                var root = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
                 var fileLayout = Assert.IsType<TableLayoutPanel>(root.GetControlFromPosition(0, 1));
                 var fileType = Assert.IsType<ComboBox>(fileLayout.GetControlFromPosition(1, 2));
                 var filePath = Assert.IsType<TextBox>(fileLayout.GetControlFromPosition(1, 3));

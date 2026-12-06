@@ -44,7 +44,7 @@ For local testing, you can also load `database/test-data.sql` after the schema t
 
 ## Importing teams
 
-In the admin team import dialog, select **Spreadsheet** for an Excel workbook or **Navlight** for a CSV file. Enter the event name and date and indicate whether the first row is a header.
+In the admin team import dialog, select **Spreadsheet** for an Excel workbook or **Navlight** for a CSV file. Enter the event name and date and indicate whether the first row is a header. The file browser starts in the application's folder.
 
 - Spreadsheet: the first worksheet contains Team Number, Category, Competitor Name, Team Name, and Course.
 - Navlight CSV: columns are Team No, an unused column, Grade, Name, Team Name, and Event Code. Grade becomes the category and Event Code becomes the course.
