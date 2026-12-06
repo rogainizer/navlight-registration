@@ -180,7 +180,7 @@ Files:
 - payload\Navlight.Registration.App\Entries.xlsx : sample spreadsheet installed with the app in every mode
 - payload\Navlight.Registration.App\Diagnose-NavlightClient.ps1 : diagnose client database connectivity
 - payload\Database : MySQL setup/start/stop scripts and schema files
-- payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a private LAN
+- payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a trusted LAN
 - payload\Samples\Entries.xlsx : extra sample spreadsheet installed in EntryLists for HostAndClient and SingleUser
 - Utilities\Find-NavlightReaderPort.ps1 : scans COM ports to find the NavLight reader
 - Utilities\Read-NavlightTagId.ps1 : reads the current NavLight tag contents

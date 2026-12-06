@@ -5,11 +5,28 @@ namespace Navlight.Registration.App.Models;
 
 public sealed class DatabaseOptions
 {
+    private static string? _sessionServer;
+
     public string Server { get; init; } = string.Empty;
     public int Port { get; init; } = 3306;
     public string Database { get; init; } = string.Empty;
     public string User { get; init; } = string.Empty;
     public string Password { get; init; } = string.Empty;
+    public string InstallationMode { get; init; } = string.Empty;
+
+    internal bool IsHostInstallation => string.Equals(InstallationMode, "HostAndClient", StringComparison.OrdinalIgnoreCase);
+
+    internal DatabaseOptions WithServer(string server) => new()
+    {
+        Server = server,
+        Port = Port,
+        Database = Database,
+        User = User,
+        Password = Password,
+        InstallationMode = InstallationMode
+    };
+
+    internal static void UseLocalServerForSession() => _sessionServer = "127.0.0.1";
 
     public string ToConnectionString()
     {
@@ -31,6 +48,11 @@ public sealed class DatabaseOptions
     public static DatabaseOptions Load()
     {
         var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        return LoadFromPath(configPath);
+    }
+
+    internal static DatabaseOptions LoadFromPath(string configPath)
+    {
         if (!File.Exists(configPath))
         {
             throw new InvalidOperationException($"Configuration file not found: {configPath}");
@@ -44,11 +66,14 @@ public sealed class DatabaseOptions
 
         return new DatabaseOptions
         {
-            Server = databaseSection.GetProperty("Server").GetString() ?? string.Empty,
+            Server = _sessionServer ?? databaseSection.GetProperty("Server").GetString() ?? string.Empty,
             Port = databaseSection.GetProperty("Port").GetInt32(),
             Database = databaseSection.GetProperty("Database").GetString() ?? string.Empty,
             User = databaseSection.GetProperty("User").GetString() ?? string.Empty,
-            Password = databaseSection.GetProperty("Password").GetString() ?? string.Empty
+            Password = databaseSection.GetProperty("Password").GetString() ?? string.Empty,
+            InstallationMode = document.RootElement.TryGetProperty("InstallationMode", out var mode)
+                ? mode.GetString() ?? string.Empty
+                : string.Empty
         };
     }
 }

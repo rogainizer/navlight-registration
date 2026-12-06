@@ -504,7 +504,7 @@ internal static class InstallerEngine
         ReplaceApplicationFiles(sourceAppDir, targetAppDir, installRoot);
 
         progress.Report("Writing app settings...");
-        WriteAppSettings(Path.Combine(targetAppDir, "appsettings.json"), resolvedDatabaseServer, options.DatabasePort, options.DatabaseName, options.DatabaseUser, options.DatabasePassword);
+        WriteAppSettings(Path.Combine(targetAppDir, "appsettings.json"), resolvedDatabaseServer, options.DatabasePort, options.DatabaseName, options.DatabaseUser, options.DatabasePassword, options.Mode);
 
         if (options.Mode is InstallMode.HostAndClient or InstallMode.SingleUser)
         {
@@ -632,10 +632,11 @@ internal static class InstallerEngine
         return resolved.Any(address => !IPAddress.IsLoopback(address) && local.Contains(address));
     }
 
-    private static void WriteAppSettings(string path, string server, int port, string database, string user, string password)
+    private static void WriteAppSettings(string path, string server, int port, string database, string user, string password, InstallMode mode)
     {
         var payload = new
         {
+            InstallationMode = mode.ToString(),
             Database = new
             {
                 Server = server,

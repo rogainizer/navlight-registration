@@ -150,69 +150,29 @@ function Select-HostNetworkProfile {
     $choice = Read-Host "Enter the number of the network used by the client PCs (or Q to cancel)"
     $number = 0
     if (-not [int]::TryParse($choice, [ref]$number) -or $number -lt 1 -or $number -gt $profiles.Count) {
-        throw "No valid host network was selected; no network profile was changed."
+        throw "No valid host network was selected."
     }
     return $profiles[$number - 1]
 }
 
-function Enable-HostPrivateNetwork {
-    param([object]$Profile, [ref]$RestoreProfile)
+function New-HostFirewallRule {
+    param([object]$Profile, [string]$RuleName, [string]$MySqlPath, [int]$Port)
 
-    if ($Profile.NetworkCategory -eq "Private") {
-        Write-Host "The selected host network is already Private."
-        return
+    $firewallProfile = switch ([string]$Profile.NetworkCategory) {
+        "Public" { "Public" }
+        "Private" { "Private" }
+        "DomainAuthenticated" { "Domain" }
+        default { throw "Unsupported network profile '$($Profile.NetworkCategory)'." }
     }
-    if ($Profile.NetworkCategory -ne "Public") {
-        throw "Network '$($Profile.Name)' has profile '$($Profile.NetworkCategory)' and cannot be changed to Private by this script. Check domain or network policy."
-    }
-    if ([string]::IsNullOrWhiteSpace([string]$Profile.InstanceID)) {
-        throw "The selected network has no profile identifier; its original settings cannot be restored safely."
-    }
-
-    Write-Host "Changing this network to Private affects Windows firewall rules for other applications, not just Navlight."
-    Write-Host "The Navlight database rule allows the local subnet on all Private network interfaces."
-    $confirmation = Read-Host "Type YES to temporarily set '$($Profile.Name)' on '$($Profile.InterfaceAlias)' to Private"
-    if ($confirmation -ne "YES") {
-        throw "Network profile change was not confirmed; the host session was not started."
+    $interfaceAlias = [string]$Profile.InterfaceAlias
+    if ([string]::IsNullOrWhiteSpace($interfaceAlias) -or $interfaceAlias.IndexOfAny([char[]]'*?[]') -ge 0) {
+        throw "The selected network interface name cannot be used safely for the firewall rule."
     }
 
-    $RestoreProfile.Value = [pscustomobject]@{
-        InstanceID = [string]$Profile.InstanceID
-        Name = [string]$Profile.Name
-        InterfaceIndex = [uint32]$Profile.InterfaceIndex
-        OriginalCategory = "Public"
-    }
-    Set-NetConnectionProfile -InterfaceIndex $Profile.InterfaceIndex -NetworkCategory Private -ErrorAction Stop
-    $current = @(Get-NetConnectionProfile -InterfaceIndex $Profile.InterfaceIndex -ErrorAction Stop)
-    if ($current.Count -ne 1 -or $current[0].InstanceID -ne $RestoreProfile.Value.InstanceID -or
-        $current[0].NetworkCategory -ne "Private") {
-        throw "The selected network was not confirmed as Private. Check its profile before retrying."
-    }
-    Write-Host "The selected network is Private for this host session."
-}
-
-function Restore-HostNetworkProfile {
-    param([object]$OriginalProfile)
-
-    $current = @(Get-NetConnectionProfile -ErrorAction Stop | Where-Object {
-        $_.InstanceID -eq $OriginalProfile.InstanceID
-    })
-    if ($current.Count -ne 1 -or $current[0].InterfaceIndex -ne $OriginalProfile.InterfaceIndex) {
-        throw "The original network '$($OriginalProfile.Name)' is no longer on the selected interface. Check and restore its Public profile manually."
-    }
-    if ($current[0].NetworkCategory -eq $OriginalProfile.OriginalCategory) {
-        return
-    }
-    if ($current[0].NetworkCategory -ne "Private") {
-        throw "The network profile was changed during the session; it was not overwritten. Check it manually."
-    }
-    Set-NetConnectionProfile -InterfaceIndex $OriginalProfile.InterfaceIndex -NetworkCategory $OriginalProfile.OriginalCategory -ErrorAction Stop
-    $restored = @(Get-NetConnectionProfile -InterfaceIndex $OriginalProfile.InterfaceIndex -ErrorAction Stop)
-    if ($restored.Count -ne 1 -or $restored[0].InstanceID -ne $OriginalProfile.InstanceID -or
-        $restored[0].NetworkCategory -ne $OriginalProfile.OriginalCategory) {
-        throw "The original network profile could not be verified. Check it manually."
-    }
-    Write-Host "Restored network '$($OriginalProfile.Name)' to $($OriginalProfile.OriginalCategory)."
+    New-NetFirewallRule -Name $RuleName -DisplayName "Navlight MySQL (port $Port)" `
+        -Enabled True -Direction Inbound -Action Allow -Profile $firewallProfile -Protocol TCP `
+        -LocalPort $Port -RemoteAddress "192.168.1.0/24" -InterfaceAlias $interfaceAlias `
+        -Program $MySqlPath -ErrorAction Stop | Out-Null
 }
 
 $serverProcess = $null
@@ -220,7 +180,6 @@ $ruleName = "NavlightMultiUserMySQL-" + [Guid]::NewGuid().ToString("N")
 $ruleCreated = $false
 $originalServer = [string]$settings.Database.Server
 $restoreServer = $false
-$restoreNetworkProfile = $null
 $remoteRootCreated = $false
 $previousMysqlPassword = $env:MYSQL_PWD
 $previousOutputEncoding = $OutputEncoding
@@ -229,7 +188,8 @@ $sessionError = $null
 
 try {
     $hostNetworkProfile = Select-HostNetworkProfile -Server $originalServer
-    Enable-HostPrivateNetwork -Profile $hostNetworkProfile -RestoreProfile ([ref]$restoreNetworkProfile)
+    Write-Host "The network profile will remain $($hostNetworkProfile.NetworkCategory)."
+    Write-Host "Allowing clients on 192.168.1.0/24 on interface '$($hostNetworkProfile.InterfaceAlias)' for this session."
 
     Write-Host "Starting the host MySQL server on port $port..."
     $serverProcess = Start-Process -FilePath $mysqldPath -WorkingDirectory $databaseRoot -WindowStyle Hidden -ArgumentList @(
@@ -269,15 +229,13 @@ try {
         Write-AppSettings -Value $settings
     }
 
-    New-NetFirewallRule -Name $ruleName -DisplayName "Navlight MySQL (port $port)" `
-        -Enabled True -Direction Inbound -Action Allow -Profile Private -Protocol TCP `
-        -LocalPort $port -RemoteAddress LocalSubnet | Out-Null
+    New-HostFirewallRule -Profile $hostNetworkProfile -RuleName $ruleName -MySqlPath $mysqldPath -Port $port
     $ruleCreated = $true
     $sessionReady = $true
 
     Write-Host "Multi-user host server is running on port $port."
-    Write-Host "Configure each client with the host's reserved IP, database '$($settings.Database.Database)',"
-    Write-Host "user 'root', and the host's root password. The host network must use the Private profile."
+    Write-Host "Configure clients on 192.168.1.0/24 with the host's reserved IP, database '$($settings.Database.Database)',"
+    Write-Host "user 'root', and the host's root password."
     Write-Host "WARNING: Root has full database administration access and connections are unencrypted."
     Write-Host "Keep this window open while clients are connected."
 
@@ -360,14 +318,6 @@ finally {
         }
         catch {
             $cleanupErrors += "Host app settings: $($_.Exception.Message)"
-        }
-    }
-    if ($restoreNetworkProfile) {
-        try {
-            Restore-HostNetworkProfile -OriginalProfile $restoreNetworkProfile
-        }
-        catch {
-            $cleanupErrors += "Network profile: $($_.Exception.Message)"
         }
     }
     $env:MYSQL_PWD = $previousMysqlPassword

@@ -99,6 +99,10 @@ The installer will:
 
 When the install completes, the host PC is the database server that all client PCs should use.
 
+If the host app cannot connect to its database at startup, it offers to start the existing local database in single-user mode. This requires confirmation, uses the same local data, and accepts connections only from the host PC. Stop any database already using the configured port first. The saved host address is not changed; restart the app to try the host connection again. The database started by the app is stopped when the app exits.
+
+Existing host installations created before this feature must have `"InstallationMode": "HostAndClient"` added as a top-level property in their app folder's `appsettings.json` after updating the app. Preserve the existing `Database` settings. Do not uninstall the existing database to enable this feature: the Windows installer's uninstall step removes database files.
+
 ### Run an isolated multi-user host
 
 After installing `HostAndClient` and reserving the host's IP address on the router, close Navlight Registration and stop any existing MySQL server on the configured port. Launch **Navlight Start Multi-User Host** from the desktop or Start menu and confirm the Windows administrator prompt. Alternatively, open PowerShell as Administrator and run the script from the installed `Database` folder:
@@ -107,9 +111,9 @@ After installing `HostAndClient` and reserving the host's IP address on the rout
 powershell -ExecutionPolicy Bypass -File "C:\path\to\NavlightRegistration\Database\StartMultiUserHostServer.ps1"
 ```
 
-The script selects the network matching the configured host address, or asks you to select one if it cannot identify it. If that network is Public, it asks for confirmation before temporarily changing it to Private. This changes Windows firewall behavior for other applications too; only confirm on a trusted network. The script starts MySQL, creates a temporary remote `root` account using the host's root password, temporarily allows TCP access from the local subnet on all Private network interfaces, and temporarily configures the host app to use `localhost`.
+The script selects the network matching the configured host address, or asks you to select one if it cannot identify it. It leaves the network profile unchanged, starts MySQL, creates a temporary remote `root` account using the host's root password, and temporarily allows TCP access from `192.168.1.0/24` on the selected interface to the installed MySQL executable. Any device on that subnet can attempt to connect. The script temporarily configures the host app to use `localhost`.
 
-Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script removes its firewall rule and temporary remote root account, stops its MySQL server, and restores the host app's original database server setting and any network profile it changed. Close the PowerShell window after the script finishes. Existing accounts and firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. If a remote `root` account already exists, the script stops rather than changing it. Closing the window forcibly or a power failure can prevent cleanup; check the remote root account, firewall, network profile, and host app settings if that happens.
+Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script removes its firewall rule and temporary remote root account, stops its MySQL server, and restores the host app's original database server setting. Close the PowerShell window after the script finishes. Existing accounts and firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. If a remote `root` account already exists, the script stops rather than changing it. Closing the window forcibly or a power failure can prevent cleanup; check the remote root account, firewall, and host app settings if that happens.
 
 If you previously ran the older script, remove its rule from an Administrator PowerShell window, substituting your configured port if it is not 3306:
 
@@ -117,7 +121,7 @@ If you previously ran the older script, remove its rule from an Administrator Po
 Remove-NetFirewallRule -Name "NavlightMultiUserMySQL-3306"
 ```
 
-Install each other PC as `ClientOnly`, using the host's reserved IP, configured database port and name, user `root`, and the host's root password. Update existing clients that use `navlight` to use these root credentials. **Root has full database administration privileges, and connections are not encrypted.** Use a strong root password, keep the router disconnected from the internet, and use only a trusted network. Set the host's network profile to Private and do not forward the database port from the router. A previously created `navlight` account is not removed automatically.
+Install the client as `ClientOnly`, using the host's reserved IP, configured database port and name, user `root`, and the host's root password. Update existing clients that use `navlight` to use these root credentials. **Root has full database administration privileges, and connections are not encrypted.** Use a strong root password, keep the router disconnected from the internet, and use only a trusted network. Do not forward the database port from the router. A previously created `navlight` account is not removed automatically.
 
 ### Diagnose a client connection
 

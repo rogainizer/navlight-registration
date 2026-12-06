@@ -231,10 +231,12 @@ function Write-AppSettings {
         [int]$Port,
         [string]$Name,
         [string]$User,
-        [string]$Password
+        [string]$Password,
+        [string]$Mode
     )
 
     $settings = [ordered]@{
+        InstallationMode = $Mode
         Database = [ordered]@{
             Server   = $Server
             Port     = $Port
@@ -460,7 +462,7 @@ if ($PSCmdlet.ShouldProcess($InstallRoot, "Install Navlight files")) {
     Install-ApplicationFiles -SourceAppDir $sourceAppDir -TargetAppDir $targetAppDir -InstallRoot $InstallRoot
 }
 
-Write-AppSettings -Path (Join-Path $targetAppDir "appsettings.json") -Server $resolvedDatabaseServer -Port $DatabasePort -Name $DatabaseName -User $DatabaseUser -Password $plainDatabasePassword
+Write-AppSettings -Path (Join-Path $targetAppDir "appsettings.json") -Server $resolvedDatabaseServer -Port $DatabasePort -Name $DatabaseName -User $DatabaseUser -Password $plainDatabasePassword -Mode $InstallMode
 
 if ($InstallMode -in @("HostAndClient", "SingleUser")) {
     if (Test-Path -LiteralPath $sourceSampleEntriesPath) {

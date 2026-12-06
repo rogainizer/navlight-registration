@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using MySqlConnector;
 using Navlight.Registration.App.Models;
@@ -10,25 +11,36 @@ internal static class MySqlAutoStarter
 {
     private static string? _startedMysqlRoot;
     private static DatabaseOptions? _startedOptions;
+    private static Process? _singleUserProcess;
 
-    public static void EnsureStartedIfNeeded(DatabaseOptions options)
+    public static void EnsureStartedIfNeeded(DatabaseOptions options, bool singleUserOnly = false)
     {
         if (!ShouldAttemptLocalStart(options.Server))
         {
+            if (singleUserOnly)
+            {
+                throw new InvalidOperationException("Single-user fallback requires a local database address.");
+            }
             MySqlInteractionLogger.LogInfo($"Auto-start skipped for non-local server '{options.Server}'.");
             return;
         }
 
-        if (CanOpenDatabaseConnection(options))
+        if (!singleUserOnly && CanOpenDatabaseConnection(options))
         {
             MySqlInteractionLogger.LogInfo($"Auto-start skipped: MySQL already reachable on {options.Server}:{options.Port}.");
             return;
         }
 
-        if (IsPortListening(options.Port))
+        if (singleUserOnly
+                ? IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(endpoint => endpoint.Port == options.Port)
+                : IsPortListening(options.Port))
         {
-            MySqlInteractionLogger.LogError($"Auto-start blocked: port {options.Port} is open but DB login failed for configured credentials.");
-            throw new InvalidOperationException($"Port {options.Port} is already open, but Navlight could not connect to MySQL using the configured credentials. Stop the existing process on that port or update appsettings.json.");
+            MySqlInteractionLogger.LogError(singleUserOnly
+                ? $"Single-user start blocked: port {options.Port} is already in use."
+                : $"Auto-start blocked: port {options.Port} is open but DB login failed for configured credentials.");
+            throw new InvalidOperationException(singleUserOnly
+                ? $"Port {options.Port} is already in use. Stop the existing database before starting single-user mode."
+                : $"Port {options.Port} is already open, but Navlight could not connect to MySQL using the configured credentials. Stop the existing process on that port or update appsettings.json.");
         }
 
         var appRoot = AppContext.BaseDirectory;
@@ -36,6 +48,10 @@ internal static class MySqlAutoStarter
         if (string.IsNullOrWhiteSpace(databaseRoot))
         {
             MySqlInteractionLogger.LogError($"Auto-start skipped: unable to resolve Database folder from app root '{appRoot}'.");
+            if (singleUserOnly)
+            {
+                throw new InvalidOperationException("The local database folder could not be found.");
+            }
             return;
         }
 
@@ -46,11 +62,67 @@ internal static class MySqlAutoStarter
         if (!File.Exists(mysqldPath) || !Directory.Exists(dataRoot))
         {
             MySqlInteractionLogger.LogError($"Auto-start skipped: mysqld/data path missing. mysqld='{mysqldPath}', data='{dataRoot}'.");
+            if (singleUserOnly)
+            {
+                throw new InvalidOperationException("The local MySQL executable or database files are missing.");
+            }
             return;
         }
 
         MySqlInteractionLogger.LogInfo($"Auto-start launching mysqld at '{mysqldPath}' on port {options.Port}.");
 
+        var startInfo = CreateStartInfo(mysqldPath, databaseRoot, mysqlRoot, dataRoot, options.Port, singleUserOnly);
+
+        var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start mysqld.exe.");
+        try
+        {
+            if (!WaitForDatabaseConnection(options, TimeSpan.FromSeconds(25), singleUserOnly ? process : null, singleUserOnly ? dataRoot : null))
+            {
+                MySqlInteractionLogger.LogError($"Auto-start failed: MySQL not ready on port {options.Port} after timeout.");
+                throw new InvalidOperationException($"MySQL did not become ready on port {options.Port} using the local database files.");
+            }
+
+            _startedMysqlRoot = mysqlRoot;
+            _startedOptions = options;
+            if (singleUserOnly)
+            {
+                _singleUserProcess = process;
+            }
+            else
+            {
+                process.Dispose();
+            }
+        }
+        catch (Exception startupError)
+        {
+            try
+            {
+                if (singleUserOnly && !process.HasExited)
+                {
+                    process.Kill();
+                    if (!process.WaitForExit(10000))
+                    {
+                        throw new InvalidOperationException("The MySQL process started for single-user mode could not be stopped.");
+                    }
+                }
+            }
+            catch (Exception cleanupError)
+            {
+                throw new AggregateException("MySQL startup failed and its process could not be stopped.", startupError, cleanupError);
+            }
+            finally
+            {
+                process.Dispose();
+            }
+            throw;
+        }
+
+        MySqlInteractionLogger.LogInfo($"Auto-start success: MySQL is ready on {options.Server}:{options.Port}.");
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(
+        string mysqldPath, string databaseRoot, string mysqlRoot, string dataRoot, int port, bool singleUserOnly)
+    {
         var startInfo = new ProcessStartInfo(mysqldPath)
         {
             UseShellExecute = false,
@@ -60,20 +132,15 @@ internal static class MySqlAutoStarter
 
         startInfo.ArgumentList.Add("--basedir=" + mysqlRoot);
         startInfo.ArgumentList.Add("--datadir=" + dataRoot);
-        startInfo.ArgumentList.Add("--port=" + options.Port);
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start mysqld.exe.");
-
-        if (!WaitForDatabaseConnection(options, TimeSpan.FromSeconds(25)))
+        startInfo.ArgumentList.Add("--port=" + port);
+        if (singleUserOnly)
         {
-            MySqlInteractionLogger.LogError($"Auto-start failed: MySQL not ready on port {options.Port} after timeout.");
-            throw new InvalidOperationException($"MySQL did not become ready on port {options.Port}.");
+            startInfo.ArgumentList.Add("--bind-address=127.0.0.1");
+            startInfo.ArgumentList.Add("--mysqlx=OFF");
+            startInfo.ArgumentList.Add("--skip-enable-named-pipe");
         }
 
-        _startedMysqlRoot = mysqlRoot;
-        _startedOptions = options;
-
-        MySqlInteractionLogger.LogInfo($"Auto-start success: MySQL is ready on {options.Server}:{options.Port}.");
+        return startInfo;
     }
 
     public static void StopIfStarted()
@@ -85,9 +152,35 @@ internal static class MySqlAutoStarter
 
         var mysqlRoot = _startedMysqlRoot;
         var options = _startedOptions;
+        var singleUserProcess = _singleUserProcess;
         _startedMysqlRoot = null;
         _startedOptions = null;
+        _singleUserProcess = null;
 
+        if (singleUserProcess is not null)
+        {
+            using (singleUserProcess)
+            {
+                if (singleUserProcess.HasExited)
+                {
+                    MySqlInteractionLogger.LogInfo("Single-user MySQL has already exited.");
+                    return;
+                }
+                if (!CanOpenDatabaseConnection(options, Path.Combine(Directory.GetParent(mysqlRoot)!.FullName, "data")))
+                {
+                    MySqlInteractionLogger.LogError("Auto-stop skipped: the local database could not be verified. Stop the MySQL process manually.");
+                    return;
+                }
+                StopMySql(mysqlRoot, options);
+            }
+            return;
+        }
+
+        StopMySql(mysqlRoot, options);
+    }
+
+    private static void StopMySql(string mysqlRoot, DatabaseOptions options)
+    {
         var mysqladminPath = Path.Combine(mysqlRoot, "bin", "mysqladmin.exe");
         if (!File.Exists(mysqladminPath))
         {
@@ -188,12 +281,16 @@ internal static class MySqlAutoStarter
         return false;
     }
 
-    private static bool WaitForDatabaseConnection(DatabaseOptions options, TimeSpan timeout)
+    private static bool WaitForDatabaseConnection(DatabaseOptions options, TimeSpan timeout, Process? process = null, string? expectedDataRoot = null)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
-            if (CanOpenDatabaseConnection(options))
+            if (process is not null && process.HasExited)
+            {
+                throw new InvalidOperationException($"MySQL exited before it became ready (exit code {process.ExitCode}).");
+            }
+            if (CanOpenDatabaseConnection(options, expectedDataRoot) && (process is null || !process.HasExited))
             {
                 return true;
             }
@@ -204,7 +301,22 @@ internal static class MySqlAutoStarter
         return false;
     }
 
-    private static bool CanOpenDatabaseConnection(DatabaseOptions options)
+    internal static Exception? GetConnectionError(DatabaseOptions options)
+    {
+        try
+        {
+            var builder = new MySqlConnectionStringBuilder(options.ToConnectionString()) { ConnectionTimeout = 2 };
+            using var connection = new MySqlConnection(builder.ConnectionString);
+            connection.Open();
+            return null;
+        }
+        catch (MySqlException ex)
+        {
+            return ex;
+        }
+    }
+
+    private static bool CanOpenDatabaseConnection(DatabaseOptions options, string? expectedDataRoot = null)
     {
         try
         {
@@ -215,6 +327,17 @@ internal static class MySqlAutoStarter
 
             using var connection = new MySqlConnection(builder.ConnectionString);
             connection.Open();
+            if (expectedDataRoot is not null)
+            {
+                using var command = new MySqlCommand("SELECT @@datadir", connection);
+                var actualDataRoot = command.ExecuteScalar() as string;
+                if (string.IsNullOrWhiteSpace(actualDataRoot) ||
+                    !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(actualDataRoot)),
+                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(expectedDataRoot)), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
             return true;
         }
         catch
