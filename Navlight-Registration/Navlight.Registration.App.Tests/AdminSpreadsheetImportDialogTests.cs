@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using ClosedXML.Excel;
 using Navlight.Registration.App.Models;
 using Xunit;
 
@@ -6,6 +7,16 @@ namespace Navlight.Registration.App.Tests;
 
 public sealed class AdminSpreadsheetImportDialogTests
 {
+    [Fact]
+    public void AppOutput_ContainsUsableSampleWorkbook()
+    {
+        var appFolder = Path.GetDirectoryName(typeof(AdminSpreadsheetImportDialog).Assembly.Location)!;
+        var path = Path.Combine(appFolder, "Entries.xlsx");
+        Assert.True(File.Exists(path), "The application output does not contain Entries.xlsx.");
+        using var workbook = new XLWorkbook(path);
+        Assert.NotEmpty(workbook.Worksheets);
+    }
+
     [Fact]
     public void LoadDialog_FitsSmallWorkingAreaAndCanScroll()
     {

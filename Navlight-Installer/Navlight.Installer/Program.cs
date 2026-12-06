@@ -297,7 +297,7 @@ internal sealed class InstallerForm : Form
                 var confirmResult = MessageBox.Show(
                     this,
                     $"An existing Navlight installation was found in '{options.InstallRoot}'." + Environment.NewLine + Environment.NewLine +
-                    "This will stop the existing database (if running) and delete the existing application and database files in that folder. Uninstall now?" + Environment.NewLine + Environment.NewLine +
+                    "This will stop the existing database (if running) and delete the existing application and database files in that folder. Entries.xlsx in the app folder will be preserved. Uninstall now?" + Environment.NewLine + Environment.NewLine +
                     "Run the installer again afterward to install fresh.",
                     "Existing Installation Found",
                     MessageBoxButtons.YesNo,
@@ -408,7 +408,20 @@ internal static class InstallerEngine
         var fullInstallRoot = Path.GetFullPath(installRoot);
         var targetAppDir = Path.Combine(fullInstallRoot, "Navlight.Registration.App");
         var targetDatabaseDir = Path.Combine(fullInstallRoot, "Database");
-        return Directory.Exists(targetAppDir) || Directory.Exists(targetDatabaseDir);
+        if (Directory.Exists(targetDatabaseDir))
+        {
+            return true;
+        }
+
+        if (!Directory.Exists(targetAppDir))
+        {
+            return false;
+        }
+
+        var files = Directory.GetFileSystemEntries(targetAppDir);
+        return files.Length != 1 ||
+               !File.Exists(files[0]) ||
+               !string.Equals(Path.GetFileName(files[0]), "Entries.xlsx", StringComparison.OrdinalIgnoreCase);
     }
 
     public static void Uninstall(string installRoot, int port, IProgress<string>? progress)
@@ -424,7 +437,7 @@ internal static class InstallerEngine
         progress?.Report("Removing the existing installation...");
         if (Directory.Exists(targetAppDir))
         {
-            Directory.Delete(targetAppDir, true);
+            ReplaceApplicationFiles(null, targetAppDir, fullInstallRoot);
         }
 
         if (Directory.Exists(targetDatabaseDir))
@@ -460,12 +473,7 @@ internal static class InstallerEngine
         var targetEntryListsDir = Path.Combine(targetAppDir, "EntryLists");
 
         progress.Report("Copying application files...");
-        if (Directory.Exists(targetAppDir))
-        {
-            Directory.Delete(targetAppDir, true);
-        }
-
-        CopyDirectory(sourceAppDir, targetAppDir);
+        ReplaceApplicationFiles(sourceAppDir, targetAppDir, installRoot);
 
         var resolvedDatabaseServer = options.Mode switch
         {
@@ -1018,6 +1026,61 @@ internal static class InstallerEngine
         if (!File.Exists(path))
         {
             throw new InvalidOperationException($"{description} was not found at '{path}'.");
+        }
+    }
+
+    private static void ReplaceApplicationFiles(string? sourceAppDir, string targetAppDir, string installRoot)
+    {
+        var entriesPath = Path.Combine(targetAppDir, "Entries.xlsx");
+        string? backupPath = null;
+        if (File.Exists(entriesPath))
+        {
+            var candidate = Path.Combine(installRoot, ".navlight-entries-" + Guid.NewGuid().ToString("N") + ".bak");
+            File.Copy(entriesPath, candidate);
+            backupPath = candidate;
+        }
+
+        Exception? replacementError = null;
+        try
+        {
+            if (Directory.Exists(targetAppDir))
+            {
+                Directory.Delete(targetAppDir, true);
+            }
+
+            if (sourceAppDir is not null)
+            {
+                CopyDirectory(sourceAppDir, targetAppDir);
+            }
+        }
+        catch (Exception ex)
+        {
+            replacementError = ex;
+            throw;
+        }
+        finally
+        {
+            if (backupPath is not null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(targetAppDir);
+                    File.Copy(backupPath, entriesPath, true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (replacementError is not null)
+                    {
+                        throw new IOException(
+                            $"Replacing application files failed: {replacementError.Message} Could not restore the existing Entries.xlsx: {ex.Message} Its backup remains at '{backupPath}'.",
+                            new AggregateException(replacementError, ex));
+                    }
+
+                    throw new IOException($"Could not restore the existing Entries.xlsx. Its backup remains at '{backupPath}'.", ex);
+                }
+
+                File.Delete(backupPath);
+            }
         }
     }
 

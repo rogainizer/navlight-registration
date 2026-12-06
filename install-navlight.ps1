@@ -117,6 +117,45 @@ function Ensure-Directory {
     }
 }
 
+function Install-ApplicationFiles {
+    param([string]$SourceAppDir, [string]$TargetAppDir, [string]$InstallRoot)
+
+    $entriesPath = Join-Path $TargetAppDir "Entries.xlsx"
+    $backupPath = $null
+    if ([IO.File]::Exists($entriesPath)) {
+        $candidate = Join-Path $InstallRoot (".navlight-entries-" + [Guid]::NewGuid().ToString("N") + ".bak")
+        [IO.File]::Copy($entriesPath, $candidate, $false)
+        $backupPath = $candidate
+    }
+
+    $replacementError = $null
+    try {
+        if (Test-Path -LiteralPath $TargetAppDir) {
+            Remove-Item -LiteralPath $TargetAppDir -Recurse -Force -ErrorAction Stop
+        }
+        Copy-Item -Path $SourceAppDir -Destination $TargetAppDir -Recurse -ErrorAction Stop
+    }
+    catch {
+        $replacementError = $_
+        throw
+    }
+    finally {
+        if ($backupPath) {
+            try {
+                Ensure-Directory -Path $TargetAppDir
+                [IO.File]::Copy($backupPath, $entriesPath, $true)
+            }
+            catch {
+                if ($replacementError) {
+                    throw "Replacing application files failed: $($replacementError.Exception.Message) Could not restore the existing Entries.xlsx: $($_.Exception.Message) Its backup remains at '$backupPath'."
+                }
+                throw "Could not restore the existing Entries.xlsx. Its backup remains at '$backupPath'. $($_.Exception.Message)"
+            }
+            Remove-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+        }
+    }
+}
+
 function Get-PrimaryIPv4Address {
     $addresses = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object {
@@ -337,11 +376,7 @@ $targetDatabaseDir = Join-Path $InstallRoot "Database"
 $targetEntryListsDir = Join-Path $targetAppDir "EntryLists"
 
 if ($PSCmdlet.ShouldProcess($InstallRoot, "Install Navlight files")) {
-    if (Test-Path -LiteralPath $targetAppDir) {
-        Remove-Item -LiteralPath $targetAppDir -Recurse -Force
-    }
-
-    Copy-Item -Path $sourceAppDir -Destination $targetAppDir -Recurse
+    Install-ApplicationFiles -SourceAppDir $sourceAppDir -TargetAppDir $targetAppDir -InstallRoot $InstallRoot
 }
 
 $plainDatabasePassword = Get-PlainText -Value $DatabasePassword
