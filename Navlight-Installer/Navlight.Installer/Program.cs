@@ -292,6 +292,12 @@ internal sealed class InstallerForm : Form
             var options = BuildOptionsOrThrow();
             var progress = new Progress<string>(message => _statusLabel.Text = message);
 
+            if (options.Mode == InstallMode.HostAndClient)
+            {
+                SetBusy(true, "Checking the host address...");
+                await Task.Run(() => InstallerEngine.ValidateHostAddress(options.DatabaseServer));
+            }
+
             if (InstallerEngine.HasExistingInstallation(options.InstallRoot))
             {
                 var confirmResult = MessageBox.Show(
@@ -466,15 +472,6 @@ internal static class InstallerEngine
             throw new InvalidOperationException($"Install folder '{installRoot}' is under Program Files. Choose a non-Program Files folder or rerun as Administrator.");
         }
 
-        Directory.CreateDirectory(installRoot);
-
-        var targetAppDir = Path.Combine(installRoot, "Navlight.Registration.App");
-        var targetDatabaseDir = Path.Combine(installRoot, "Database");
-        var targetEntryListsDir = Path.Combine(targetAppDir, "EntryLists");
-
-        progress.Report("Copying application files...");
-        ReplaceApplicationFiles(sourceAppDir, targetAppDir, installRoot);
-
         var resolvedDatabaseServer = options.Mode switch
         {
             InstallMode.SingleUser => "localhost",
@@ -494,11 +491,17 @@ internal static class InstallerEngine
             }
 
             progress.Report($"Checking database host '{resolvedDatabaseServer}'...");
-            if (!PingHost(resolvedDatabaseServer))
-            {
-                throw new InvalidOperationException($"Host install stopped. Ping to '{resolvedDatabaseServer}' failed. Confirm the host address and router reservation, and check local DNS if using a hostname.");
-            }
+            ValidateHostAddress(resolvedDatabaseServer);
         }
+
+        Directory.CreateDirectory(installRoot);
+
+        var targetAppDir = Path.Combine(installRoot, "Navlight.Registration.App");
+        var targetDatabaseDir = Path.Combine(installRoot, "Database");
+        var targetEntryListsDir = Path.Combine(targetAppDir, "EntryLists");
+
+        progress.Report("Copying application files...");
+        ReplaceApplicationFiles(sourceAppDir, targetAppDir, installRoot);
 
         progress.Report("Writing app settings...");
         WriteAppSettings(Path.Combine(targetAppDir, "appsettings.json"), resolvedDatabaseServer, options.DatabasePort, options.DatabaseName, options.DatabaseUser, options.DatabasePassword);
@@ -597,18 +600,36 @@ internal static class InstallerEngine
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    private static bool PingHost(string host)
+    internal static void ValidateHostAddress(string host)
     {
-        using var ping = new Ping();
+        IPAddress[] resolved;
         try
         {
-            var reply = ping.Send(host, 3000);
-            return reply is { Status: IPStatus.Success };
+            resolved = Dns.GetHostAddresses(host);
         }
-        catch
+        catch (SocketException ex)
         {
-            return false;
+            throw new InvalidOperationException($"Host install stopped. Cannot resolve '{host}': {ex.Message}", ex);
         }
+
+        var local = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
+            .Select(address => address.Address)
+            .Where(address => !IPAddress.IsLoopback(address))
+            .ToArray();
+
+        if (!IsConfiguredHostLocal(resolved, local))
+        {
+            var addresses = local.Length == 0 ? "(none)" : string.Join(", ", local.Select(address => address.ToString()));
+            throw new InvalidOperationException(
+                $"Host install stopped. '{host}' is not an address of this PC. Choose the address of the network used by the clients and confirm its router reservation. Current addresses: {addresses}.");
+        }
+    }
+
+    private static bool IsConfiguredHostLocal(IPAddress[] resolved, IPAddress[] local)
+    {
+        return resolved.Any(address => !IPAddress.IsLoopback(address) && local.Contains(address));
     }
 
     private static void WriteAppSettings(string path, string server, int port, string database, string user, string password)

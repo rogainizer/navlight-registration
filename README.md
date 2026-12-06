@@ -17,7 +17,7 @@ Navlight is a Windows desktop registration system for a rogaine event. It uses a
 
 Navlight does not change the PC network configuration during install. For a host install, create the router DHCP reservation first and confirm it in the installer. Reserve `192.168.1.110` for the host only if it is valid and available on your router's subnet.
 
-For host installs, the installer also checks that the configured database host responds to ping. This check does not verify that the address belongs to the host PC or that a reservation exists.
+For host installs, the installer checks that the configured address belongs to this PC, without relying on ping. If it does not, choose the current address of the network used by the clients. The check cannot verify that a router reservation exists or that clients can reach the host.
 
 For `SingleUser` installs, no router or network host setup is required. The app and MySQL database are installed on the same PC and the app connects to `localhost`.
 
@@ -91,7 +91,7 @@ The installer will:
 - prompt for the host IP address or hostname that other PCs should use
 - show the current adapter, IPv4 address, and MAC address to help confirm the router reservation
 - ask you to confirm that the DHCP reservation already exists
-- verify that the configured host responds to ping before continuing
+- verify that the configured host address belongs to this PC before continuing
 - use the embedded MySQL package automatically
 - install the app and database files
 - install the sample `Entries.xlsx` spreadsheet in the app folder and its `EntryLists` subfolder

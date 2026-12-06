@@ -168,6 +168,40 @@ function Get-PrimaryIPv4Address {
     return ($addresses | Select-Object -First 1 -ExpandProperty IPAddress)
 }
 
+function Get-HostNetworkAddresses {
+    foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($adapter.OperationalStatus -eq [Net.NetworkInformation.OperationalStatus]::Up -and
+            $adapter.NetworkInterfaceType -ne [Net.NetworkInformation.NetworkInterfaceType]::Loopback) {
+            foreach ($address in $adapter.GetIPProperties().UnicastAddresses) {
+                if (-not [Net.IPAddress]::IsLoopback($address.Address)) {
+                    $address.Address
+                }
+            }
+        }
+    }
+}
+
+function Assert-HostAddress {
+    param([string]$Server)
+
+    try {
+        $resolved = @([Net.Dns]::GetHostAddresses($Server))
+    }
+    catch [System.Net.Sockets.SocketException] {
+        throw "Host install stopped. Cannot resolve '$Server': $($_.Exception.Message)"
+    }
+
+    $local = @(Get-HostNetworkAddresses)
+    foreach ($address in $resolved) {
+        if (-not [Net.IPAddress]::IsLoopback($address) -and @($local | Where-Object { $_.Equals($address) }).Count -gt 0) {
+            return
+        }
+    }
+
+    $addresses = if ($local.Count -eq 0) { "(none)" } else { ($local | ForEach-Object { $_.ToString() }) -join ", " }
+    throw "Host install stopped. '$Server' is not an address of this PC. Choose the address of the network used by the clients and confirm its router reservation. Current addresses: $addresses."
+}
+
 function Get-PrimaryNetworkReservationInfo {
     $address = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object {
@@ -369,16 +403,6 @@ if ($InstallMode -eq "ClientOnly" -and [string]::IsNullOrWhiteSpace($DatabaseSer
     }
 }
 
-Ensure-Directory -Path $InstallRoot
-
-$targetAppDir = Join-Path $InstallRoot "Navlight.Registration.App"
-$targetDatabaseDir = Join-Path $InstallRoot "Database"
-$targetEntryListsDir = Join-Path $targetAppDir "EntryLists"
-
-if ($PSCmdlet.ShouldProcess($InstallRoot, "Install Navlight files")) {
-    Install-ApplicationFiles -SourceAppDir $sourceAppDir -TargetAppDir $targetAppDir -InstallRoot $InstallRoot
-}
-
 $plainDatabasePassword = Get-PlainText -Value $DatabasePassword
 $resolvedDatabaseServer = if ($InstallMode -eq "SingleUser") {
     "localhost"
@@ -422,11 +446,18 @@ if ($InstallMode -eq "HostAndClient") {
         }
     }
 
-    Write-Host "Checking that database host '$resolvedDatabaseServer' responds to ping..."
-    $hostPingSucceeded = Test-Connection -ComputerName $resolvedDatabaseServer -Count 1 -Quiet -ErrorAction SilentlyContinue
-    if (-not $hostPingSucceeded) {
-        throw "Host install stopped. Ping to '$resolvedDatabaseServer' failed. Confirm the host address and router reservation, and check local DNS if using a hostname."
-    }
+    Write-Host "Checking that database host '$resolvedDatabaseServer' is an address of this PC..."
+    Assert-HostAddress -Server $resolvedDatabaseServer
+}
+
+Ensure-Directory -Path $InstallRoot
+
+$targetAppDir = Join-Path $InstallRoot "Navlight.Registration.App"
+$targetDatabaseDir = Join-Path $InstallRoot "Database"
+$targetEntryListsDir = Join-Path $targetAppDir "EntryLists"
+
+if ($PSCmdlet.ShouldProcess($InstallRoot, "Install Navlight files")) {
+    Install-ApplicationFiles -SourceAppDir $sourceAppDir -TargetAppDir $targetAppDir -InstallRoot $InstallRoot
 }
 
 Write-AppSettings -Path (Join-Path $targetAppDir "appsettings.json") -Server $resolvedDatabaseServer -Port $DatabasePort -Name $DatabaseName -User $DatabaseUser -Password $plainDatabasePassword
