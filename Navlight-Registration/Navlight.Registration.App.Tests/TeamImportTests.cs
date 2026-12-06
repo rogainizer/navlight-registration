@@ -93,6 +93,65 @@ public sealed class TeamImportTests
     }
 
     [Fact]
+    public void EnteroCsv_MapsGroupsAndDefaultsCompetitors()
+    {
+        const string csv = """
+            Team number,TAG ID,Category,Competitor name,Team name,Course,Handicap
+            1,123,XO,"Alex, Example",TEAM Mountain & Sea,Christmas Rogaine (2Hr),10
+            1,456,XO,Sam,TEAM Mountain & Sea,Christmas Rogaine (2Hr),20
+            2,,MV,,Martin Freeman,Christmas Rogaine (2Hr),
+            3,,WO, ,team Solo (One),Christmas Rogaine (4Hr),
+            4,,WO,Pat,TEAMwork,Christmas Rogaine (4Hr),
+            """;
+
+        WithCsv(csv, path =>
+        {
+            var teams = AdminSpreadsheetImportDialog.ReadEnteroCsv(path, true);
+
+            Assert.Equal(4, teams.Count);
+            Assert.Equal("1", teams[0].TeamNumber);
+            Assert.Equal("XO", teams[0].CategoryName);
+            Assert.Equal("Mountain and Sea", teams[0].TeamName);
+            Assert.Equal("2Hr", teams[0].CourseName);
+            Assert.Equal(new[] { "Alex Example", "Sam" }, teams[0].CompetitorNames);
+            Assert.Equal(new[] { "Martin Freeman" }, teams[1].CompetitorNames);
+            Assert.Equal("Solo One", teams[2].TeamName);
+            Assert.Equal(new[] { "Solo One" }, teams[2].CompetitorNames);
+            Assert.Equal("4Hr", teams[2].CourseName);
+            Assert.Equal("TEAMwork", teams[3].TeamName);
+        });
+    }
+
+    [Fact]
+    public void EnteroCsv_ReadsWithoutHeader()
+    {
+        WithCsv("01,,J,Alex,TEAM Example,Event (2Hr),", path =>
+        {
+            var team = Assert.Single(AdminSpreadsheetImportDialog.ReadEnteroCsv(path, false));
+            Assert.Equal("01", team.TeamNumber);
+            Assert.Equal("Example", team.TeamName);
+            Assert.Equal("2Hr", team.CourseName);
+        });
+    }
+
+    [Theory]
+    [InlineData("1,,J,Alex,TEAM Example,Event (2Hr)", "exactly 7 columns")]
+    [InlineData("1,,J,Alex,TEAM Example,Event,", "course in parentheses")]
+    [InlineData("1,,J,Alex,TEAM Example,Event (),", "course in parentheses")]
+    [InlineData("1,,J,Alex,TEAM Example,Event (2Hr,", "course in parentheses")]
+    [InlineData("1,,J,Alex,TEAM Example,,", "missing one or more required values")]
+    [InlineData("1,,J,Alex,TEAM Example,Event (2Hr),\n1,,WO,Sam,TEAM Example,Event (2Hr),", "inconsistent")]
+    public void EnteroCsv_RejectsInvalidRows(string csv, string expectedMessage)
+    {
+        WithCsv(csv, path =>
+        {
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => AdminSpreadsheetImportDialog.ReadEnteroCsv(path, false));
+            Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
     public void Spreadsheet_StillGroupsAndSanitizesRows()
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.xlsx");

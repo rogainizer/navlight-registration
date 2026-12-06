@@ -119,7 +119,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 4, 12, 0)
         };
-        _fileTypeComboBox.Items.AddRange(["Spreadsheet", "Navlight"]);
+        _fileTypeComboBox.Items.AddRange(["Spreadsheet", "Navlight", "Entero"]);
         _fileTypeComboBox.SelectedIndex = 0;
 
         var fileLabel = new Label
@@ -290,14 +290,20 @@ public sealed class AdminSpreadsheetImportDialog : Form
 
     private void FileTypeComboBox_SelectedIndexChanged(object? sender, EventArgs e)
     {
-        var isNavlight = _fileTypeComboBox.SelectedIndex == 1;
+        var fileType = _fileTypeComboBox.SelectedIndex;
         _filePathTextBox.Clear();
-        _filePathTextBox.PlaceholderText = isNavlight
-            ? "Select a Navlight CSV file"
-            : "Select an Excel workbook (.xlsx or .xlsm)";
-        _instructionsLabel.Text = isNavlight
-            ? "CSV columns: Team No, unused, Grade, Name, Team Name, Event Code. Grade is the category; Event Code is the course. One row per competitor."
-            : "First worksheet columns: Team Number, Category, Competitor Name, Team Name, Course. One row per competitor. Teams are grouped by number; missing categories and courses are created for the selected event.";
+        _filePathTextBox.PlaceholderText = fileType switch
+        {
+            1 => "Select a Navlight CSV file",
+            2 => "Select an Entero CSV file",
+            _ => "Select an Excel workbook (.xlsx or .xlsm)"
+        };
+        _instructionsLabel.Text = fileType switch
+        {
+            1 => "CSV columns: Team No, unused, Grade, Name, Team Name, Event Code. Grade is the category; Event Code is the course. One row per competitor.",
+            2 => "CSV columns: Team number, TAG ID, Category, Competitor name, Team name, Course, Handicap. The course is taken from parentheses; blank competitor names use the team name.",
+            _ => "First worksheet columns: Team Number, Category, Competitor Name, Team Name, Course. One row per competitor. Teams are grouped by number; missing categories and courses are created for the selected event."
+        };
         _summaryLabel.Text = "No file selected.";
         _summaryLabel.ForeColor = SystemColors.ControlText;
         SetStatus("Ready");
@@ -305,14 +311,19 @@ public sealed class AdminSpreadsheetImportDialog : Form
 
     private void BrowseButton_Click(object? sender, EventArgs e)
     {
-        var isNavlight = _fileTypeComboBox.SelectedIndex == 1;
+        var fileType = _fileTypeComboBox.SelectedIndex;
         using var dialog = new OpenFileDialog
         {
             InitialDirectory = AppContext.BaseDirectory,
-            Filter = isNavlight
+            Filter = fileType != 0
                 ? "CSV files (*.csv)|*.csv|All Files (*.*)|*.*"
                 : "Excel Workbook (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|All Files (*.*)|*.*",
-            Title = isNavlight ? "Select Navlight CSV file" : "Select team import spreadsheet",
+            Title = fileType switch
+            {
+                1 => "Select Navlight CSV file",
+                2 => "Select Entero CSV file",
+                _ => "Select team import spreadsheet"
+            },
             CheckFileExists = true,
             Multiselect = false
         };
@@ -356,9 +367,12 @@ public sealed class AdminSpreadsheetImportDialog : Form
         try
         {
             var eventDate = _eventDatePicker.Value.Date;
-            var importedTeams = _fileTypeComboBox.SelectedIndex == 1
-                ? ReadNavlightCsv(filePath, _hasHeaderCheckBox.Checked)
-                : ReadSpreadsheet(filePath, _hasHeaderCheckBox.Checked);
+            var importedTeams = _fileTypeComboBox.SelectedIndex switch
+            {
+                1 => ReadNavlightCsv(filePath, _hasHeaderCheckBox.Checked),
+                2 => ReadEnteroCsv(filePath, _hasHeaderCheckBox.Checked),
+                _ => ReadSpreadsheet(filePath, _hasHeaderCheckBox.Checked)
+            };
             if (importedTeams.Count == 0)
             {
                 throw new InvalidOperationException("The file does not contain any team rows.");
@@ -472,6 +486,12 @@ public sealed class AdminSpreadsheetImportDialog : Form
     }
 
     internal static List<ImportedTeam> ReadNavlightCsv(string filePath, bool hasHeaderRow)
+        => ReadCsv(filePath, hasHeaderRow, false);
+
+    internal static List<ImportedTeam> ReadEnteroCsv(string filePath, bool hasHeaderRow)
+        => ReadCsv(filePath, hasHeaderRow, true);
+
+    private static List<ImportedTeam> ReadCsv(string filePath, bool hasHeaderRow, bool isEntero)
     {
         using var parser = new TextFieldParser(filePath)
         {
@@ -504,12 +524,41 @@ public sealed class AdminSpreadsheetImportDialog : Form
             }
 
             isFirstRow = false;
-            if (fields.Length != 6)
+            var expectedColumns = isEntero ? 7 : 6;
+            if (fields.Length != expectedColumns)
             {
-                throw new InvalidOperationException($"CSV row {rowNumber} must contain exactly 6 columns.");
+                throw new InvalidOperationException($"CSV row {rowNumber} must contain exactly {expectedColumns} columns.");
             }
 
-            rows.Add(new ImportedRow(rowNumber, fields[0], fields[2], fields[3], fields[4], fields[5]));
+            if (isEntero)
+            {
+                var teamName = fields[4].Trim();
+                if (teamName.StartsWith("TEAM", StringComparison.OrdinalIgnoreCase) &&
+                    teamName.Length > 4 && char.IsWhiteSpace(teamName[4]))
+                {
+                    teamName = teamName[4..].TrimStart();
+                }
+
+                var competitorName = string.IsNullOrWhiteSpace(fields[3]) ? teamName : fields[3];
+                var course = fields[5].Trim();
+                if (course.Length > 0)
+                {
+                    var open = course.LastIndexOf('(');
+                    var close = course.IndexOf(')', open + 1);
+                    if (open < 0 || close < 0 || string.IsNullOrWhiteSpace(course[(open + 1)..close]))
+                    {
+                        throw new InvalidOperationException($"CSV row {rowNumber} must have a course in parentheses.");
+                    }
+
+                    course = course[(open + 1)..close];
+                }
+
+                rows.Add(new ImportedRow(rowNumber, fields[0], fields[2], competitorName, teamName, course));
+            }
+            else
+            {
+                rows.Add(new ImportedRow(rowNumber, fields[0], fields[2], fields[3], fields[4], fields[5]));
+            }
         }
 
         return GroupImportedRows(rows);

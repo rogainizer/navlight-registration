@@ -44,12 +44,15 @@ For local testing, you can also load `database/test-data.sql` after the schema t
 
 ## Importing teams
 
-In the admin team import dialog, select **Spreadsheet** for an Excel workbook or **Navlight** for a CSV file. Enter the event name and date and indicate whether the first row is a header. The file browser starts in the application's folder.
+In the admin team import dialog, select **Spreadsheet** for an Excel workbook, or **Navlight** or **Entero** for a CSV file. Enter the event name and date and indicate whether the first row is a header. The file browser starts in the application's folder.
 
 - Spreadsheet: the first worksheet contains Team Number, Category, Competitor Name, Team Name, and Course.
 - Navlight CSV: columns are Team No, an unused column, Grade, Name, Team Name, and Event Code. Grade becomes the category and Event Code becomes the course.
+- Entero CSV: columns are Team number, TAG ID, Category, Competitor name, Team name, Course, and Handicap. TAG ID and Handicap are ignored. A leading `TEAM ` is removed from the team name, the course is taken from the text in parentheses, and a blank competitor name defaults to the team name.
 
-Use one row per competitor. Rows with the same team number are grouped, and missing categories and courses are created for the selected event. Importing an existing team replaces its competitor list. For both formats, team and competitor names are trimmed, `&` becomes `and`, and parentheses and commas are removed.
+The installed app includes an Entero example at `EntryLists\entero.csv`. Reinstalling replaces this file, so save changes elsewhere.
+
+Use one row per competitor. Rows with the same team number are grouped, and missing categories and courses are created for the selected event. Importing an existing team replaces its competitor list. For all formats, team and competitor names are trimmed, `&` becomes `and`, and parentheses and commas are removed.
 
 Save any spreadsheet changes before importing. If loading fails, details appear in the import dialog. Database errors can occur after some data has been loaded; check the team list before retrying.
 

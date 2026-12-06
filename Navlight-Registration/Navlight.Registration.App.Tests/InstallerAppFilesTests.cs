@@ -15,6 +15,8 @@ public sealed class InstallerAppFilesTests
         var target = Path.Combine(root, "Navlight.Registration.App");
         Directory.CreateDirectory(source);
         File.WriteAllText(Path.Combine(source, "Entries.xlsx"), "bundled sample");
+        Directory.CreateDirectory(Path.Combine(source, "EntryLists"));
+        File.WriteAllText(Path.Combine(source, "EntryLists", "entero.csv"), "entero sample");
         File.WriteAllText(Path.Combine(source, "app.txt"), "new app");
 
         try
@@ -29,6 +31,7 @@ public sealed class InstallerAppFilesTests
             ReplaceApplicationFiles(source, target, root);
 
             Assert.Equal(existingWorkbook ? "user edits" : "bundled sample", File.ReadAllText(Path.Combine(target, "Entries.xlsx")));
+            Assert.Equal("entero sample", File.ReadAllText(Path.Combine(target, "EntryLists", "entero.csv")));
             Assert.Equal("new app", File.ReadAllText(Path.Combine(target, "app.txt")));
             Assert.False(File.Exists(Path.Combine(target, "old.txt")));
             Assert.Empty(Directory.GetFiles(root, ".navlight-entries-*.bak"));

@@ -178,6 +178,7 @@ Files:
 - Download-LatestInstall.ps1 : downloads the latest Windows installer EXE from GitHub
 - payload\Navlight.Registration.App : published desktop app
 - payload\Navlight.Registration.App\Entries.xlsx : sample spreadsheet installed with the app in every mode
+- payload\Navlight.Registration.App\EntryLists\entero.csv : sample Entero import file installed with the app in every mode
 - payload\Navlight.Registration.App\Diagnose-NavlightClient.ps1 : diagnose client database connectivity
 - payload\Database : MySQL setup/start/stop scripts and schema files
 - payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a trusted LAN

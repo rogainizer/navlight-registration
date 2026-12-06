@@ -95,6 +95,7 @@ The installer will:
 - use the embedded MySQL package automatically
 - install the app and database files
 - install the sample `Entries.xlsx` spreadsheet in the app folder and its `EntryLists` subfolder
+- install the sample `entero.csv` import file in the app's `EntryLists` subfolder
 - create shortcuts for the app, MySQL start/stop scripts, and the multi-user host server
 
 When the install completes, the host PC is the database server that all client PCs should use.
@@ -167,6 +168,7 @@ The installer will:
 - configure the app to connect to `localhost`
 - use the embedded MySQL package automatically
 - install the sample `Entries.xlsx` spreadsheet in the app folder and its `EntryLists` subfolder
+- install the sample `entero.csv` import file in the app's `EntryLists` subfolder
 - create shortcuts for the app and MySQL start/stop scripts
 
 ## Client install
@@ -202,7 +204,7 @@ The installer will prompt for:
 - the host PC's reserved IP address or hostname, defaulting to `192.168.1.110`
 - the embedded MySQL package is used automatically
 
-The sample `Entries.xlsx` spreadsheet is installed in the app folder.
+The sample `Entries.xlsx` spreadsheet is installed in the app folder, and `entero.csv` is installed in its `EntryLists` subfolder.
 
 ## Notes
 
@@ -210,6 +212,7 @@ The sample `Entries.xlsx` spreadsheet is installed in the app folder.
 - elevation is only needed if you choose a protected folder such as `Program Files`
 - the app creates shortcuts in the current user's Desktop and Start Menu
 - an existing `Entries.xlsx` in the app folder is preserved during reinstall; the Windows installer first removes the old installation and must then be run again
+- `EntryLists\entero.csv` is replaced on reinstall; save any changes elsewhere
 - the installer asks Windows to refresh its icon cache after updating shortcuts
 
 ## Build a release package
