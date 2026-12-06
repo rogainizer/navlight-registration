@@ -557,6 +557,15 @@ internal static class InstallerEngine
             CreateShortcut(Path.Combine(startMenuFolder, "Navlight Stop MySQL.lnk"), stopMySqlTarget, targetDatabaseDir, stopMySqlArgs);
         }
 
+        if (options.Mode == InstallMode.HostAndClient)
+        {
+            var powerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var hostScript = Path.Combine(targetDatabaseDir, "StartMultiUserHostServer.ps1");
+            var hostArgs = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{hostScript}\"";
+            CreateShortcut(Path.Combine(desktopPath, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
+            CreateShortcut(Path.Combine(startMenuFolder, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
+        }
+
         const uint associationsChanged = 0x08000000;
         const uint flush = 0x00001000;
         SHChangeNotify(associationsChanged, flush, IntPtr.Zero, IntPtr.Zero);
@@ -1035,7 +1044,7 @@ internal static class InstallerEngine
         }
     }
 
-    private static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string arguments)
+    private static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string arguments, bool runAsAdministrator = false)
     {
         var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("WScript.Shell COM object is not available.");
         dynamic shell = Activator.CreateInstance(shellType) ?? throw new InvalidOperationException("Failed to create WScript.Shell COM object.");
@@ -1044,5 +1053,18 @@ internal static class InstallerEngine
         shortcut.WorkingDirectory = workingDirectory;
         shortcut.Arguments = arguments;
         shortcut.Save();
+
+        if (runAsAdministrator)
+        {
+            var bytes = File.ReadAllBytes(shortcutPath);
+            if (bytes.Length < 76 || BitConverter.ToUInt32(bytes, 0) != 76)
+            {
+                throw new InvalidOperationException($"Invalid Windows shortcut: {shortcutPath}");
+            }
+
+            // Set the Shell Link RunAsUser flag while preserving the other link flags.
+            bytes[21] |= 0x20;
+            File.WriteAllBytes(shortcutPath, bytes);
+        }
     }
 }

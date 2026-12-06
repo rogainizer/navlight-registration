@@ -179,7 +179,8 @@ function Install-Shortcut {
         [string]$ShortcutPath,
         [string]$TargetPath,
         [string]$WorkingDirectory,
-        [string]$Arguments = ""
+        [string]$Arguments = "",
+        [switch]$RunAsAdministrator
     )
 
     $shell = New-Object -ComObject WScript.Shell
@@ -188,6 +189,16 @@ function Install-Shortcut {
     $shortcut.WorkingDirectory = $WorkingDirectory
     $shortcut.Arguments = $Arguments
     $shortcut.Save()
+
+    if ($RunAsAdministrator) {
+        $bytes = [IO.File]::ReadAllBytes($ShortcutPath)
+        if ($bytes.Length -lt 76 -or [BitConverter]::ToUInt32($bytes, 0) -ne 76) {
+            throw "Invalid Windows shortcut: $ShortcutPath"
+        }
+        # Set the Shell Link RunAsUser flag while preserving the other link flags.
+        $bytes[21] = $bytes[21] -bor 0x20
+        [IO.File]::WriteAllBytes($ShortcutPath, $bytes)
+    }
 }
 
 function Expand-MySqlArchive {
@@ -456,6 +467,14 @@ if ($InstallMode -in @("HostAndClient", "SingleUser")) {
     Install-Shortcut -ShortcutPath (Join-Path $desktopPath "Navlight Stop MySQL.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $stopArgs
     Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Start MySQL.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $startArgs
     Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Stop MySQL.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $stopArgs
+}
+
+if ($InstallMode -eq "HostAndClient") {
+    $powerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $hostScript = Join-Path $targetDatabaseDir "StartMultiUserHostServer.ps1"
+    $hostArgs = "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$hostScript`""
+    Install-Shortcut -ShortcutPath (Join-Path $desktopPath "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator
+    Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator
 }
 
 if (-not ("NavlightInstaller.ShellNotifications" -as [type])) {

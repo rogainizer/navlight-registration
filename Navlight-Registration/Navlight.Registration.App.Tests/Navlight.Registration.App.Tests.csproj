@@ -19,5 +19,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Navlight.Registration.App\Navlight.Registration.App.csproj" />
+    <ProjectReference Include="..\..\Navlight-Installer\Navlight.Installer\Navlight.Installer.csproj" />
   </ItemGroup>
 </Project>

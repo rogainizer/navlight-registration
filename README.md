@@ -95,13 +95,13 @@ The installer will:
 - use the embedded MySQL package automatically
 - install the app and database files
 - install the sample `Entries.xlsx` spreadsheet in the app's `EntryLists` folder
-- create shortcuts for the app and MySQL start/stop scripts
+- create shortcuts for the app, MySQL start/stop scripts, and the multi-user host server
 
 When the install completes, the host PC is the database server that all client PCs should use.
 
 ### Run an isolated multi-user host
 
-After installing `HostAndClient` and reserving the host's IP address on the router, close Navlight Registration and stop any existing MySQL server on the configured port. Open PowerShell as Administrator and run the script from the installed `Database` folder:
+After installing `HostAndClient` and reserving the host's IP address on the router, close Navlight Registration and stop any existing MySQL server on the configured port. Launch **Navlight Start Multi-User Host** from the desktop or Start menu and confirm the Windows administrator prompt. Alternatively, open PowerShell as Administrator and run the script from the installed `Database` folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "C:\path\to\NavlightRegistration\Database\StartMultiUserHostServer.ps1"
@@ -109,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File "C:\path\to\NavlightRegistration\Databa
 
 The script starts MySQL, temporarily allows TCP access from the local subnet on the Windows Private network profile, creates or updates the `navlight` client account, and temporarily configures the host app to use `localhost`. Enter a client password using printable ASCII characters when prompted; rerunning the script resets that account's password.
 
-Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script stops its MySQL server, removes its firewall rule, and restores the host app's original database server setting. The client account remains available for the next session. Existing firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. Closing the window forcibly or a power failure can prevent cleanup; check the firewall and host app settings if that happens.
+Keep the PowerShell window open while the apps are in use. When finished, close Navlight on both PCs and press Enter in that window. The script stops its MySQL server, removes its firewall rule, and restores the host app's original database server setting. Close the PowerShell window after the script finishes. The client account remains available for the next session. Existing firewall rules are not changed; in particular, a rule created by the older `SetupMultiUserHost.ps1` must be removed separately. Closing the window forcibly or a power failure can prevent cleanup; check the firewall and host app settings if that happens.
 
 If you previously ran the older script, remove its rule from an Administrator PowerShell window, substituting your configured port if it is not 3306:
 
