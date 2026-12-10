@@ -1,3 +1,4 @@
+using System.Reflection;
 using Navlight.Registration.App.Models;
 using Navlight.Registration.App.Services;
 
@@ -18,16 +19,20 @@ internal sealed class ConfigurationForm : Form
     private readonly Button _cancelButton = new() { Text = "Cancel", DialogResult = DialogResult.Cancel };
     private readonly Label _statusLabel = new() { AutoSize = true };
 
-    public ConfigurationForm()
+    public ConfigurationForm() : this(NavlightConfiguration.Load())
     {
-        var configuration = NavlightConfiguration.Load();
+    }
+
+    internal ConfigurationForm(NavlightConfiguration configuration)
+    {
         Text = "Navlight Configuration";
         NavlightBranding.ApplyWindowIcon(this);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ClientSize = new Size(760, 390);
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         _roleComboBox.Items.AddRange(["Single User", "Host", "Client"]);
         _roleComboBox.SelectedIndex = configuration.Role switch
@@ -40,84 +45,125 @@ internal sealed class ConfigurationForm : Form
         _navlightFolderTextBox.Text = configuration.NavlightFolder;
         _entryFolderTextBox.Text = configuration.EntryFolder;
 
+        var layout = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(20)
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        Controls.Add(layout);
+
         var heading = new Label
         {
             Text = "Database and folder settings",
             AutoSize = true,
             Font = new Font(Font, FontStyle.Bold),
-            Location = new Point(20, 18)
+            Margin = new Padding(0, 0, 0, 12)
         };
-        Controls.Add(heading);
+        layout.Controls.Add(heading);
 
-        Controls.Add(MakeLabel("Database mode", 20, 60));
-        _roleComboBox.SetBounds(190, 56, 240, 28);
+        var version = typeof(ConfigurationForm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(ConfigurationForm).Assembly.GetName().Version?.ToString()
+            ?? "unknown";
+        layout.Controls.Add(new Label { Text = $"Version: {version}", AutoSize = true, Margin = new Padding(0, 0, 0, 12) });
+
+        var modeLayout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2 };
+        modeLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        modeLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        modeLayout.Controls.Add(MakeLabel("Database mode"), 0, 0);
+        _roleComboBox.AutoSize = true;
+        _roleComboBox.MinimumSize = new Size(240, 0);
         _roleComboBox.SelectedIndexChanged += (_, _) => UpdateRoleControls();
-        Controls.Add(_roleComboBox);
+        modeLayout.Controls.Add(_roleComboBox, 1, 0);
+        layout.Controls.Add(modeLayout);
 
-        _hostLabel.Location = new Point(20, 98);
-        _hostNameValue.Location = new Point(190, 98);
-        Controls.Add(_hostLabel);
-        Controls.Add(_hostNameValue);
+        var hostLayout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2 };
+        hostLayout.Controls.Add(_hostLabel, 0, 0);
+        hostLayout.Controls.Add(_hostNameValue, 1, 0);
+        layout.Controls.Add(hostLayout);
 
-        _clientHostLabel.Location = new Point(20, 98);
-        _clientHostTextBox.SetBounds(190, 94, 420, 26);
+        var clientLayout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2 };
+        clientLayout.Controls.Add(_clientHostLabel, 0, 0);
+        _clientHostTextBox.MinimumSize = new Size(300, 0);
         _clientHostTextBox.PlaceholderText = "Enter the host computer name";
-        Controls.Add(_clientHostLabel);
-        Controls.Add(_clientHostTextBox);
+        clientLayout.Controls.Add(_clientHostTextBox, 1, 0);
+        layout.Controls.Add(clientLayout);
 
         var foldersGroup = new GroupBox
         {
             Text = "Folders",
-            Location = new Point(20, 138),
-            Size = new Size(720, 142)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(12),
+            Margin = new Padding(0, 12, 0, 12)
         };
-        Controls.Add(foldersGroup);
+        var foldersLayout = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3,
+            Dock = DockStyle.Fill
+        };
+        foldersLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        foldersLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        foldersLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        foldersGroup.Controls.Add(foldersLayout);
+        layout.Controls.Add(foldersGroup);
 
-        foldersGroup.Controls.Add(MakeLabel("Navlight Folder", 12, 31));
-        _navlightFolderTextBox.SetBounds(160, 27, 445, 26);
-        foldersGroup.Controls.Add(_navlightFolderTextBox);
-        _navlightBrowseButton.SetBounds(612, 26, 92, 28);
+        foldersLayout.Controls.Add(MakeLabel("Navlight Folder"), 0, 0);
+        _navlightFolderTextBox.MinimumSize = new Size(300, 0);
+        foldersLayout.Controls.Add(_navlightFolderTextBox, 1, 0);
+        _navlightBrowseButton.AutoSize = true;
         _navlightBrowseButton.Click += (_, _) => BrowseForFolder(_navlightFolderTextBox);
-        foldersGroup.Controls.Add(_navlightBrowseButton);
+        foldersLayout.Controls.Add(_navlightBrowseButton, 2, 0);
 
-        foldersGroup.Controls.Add(MakeLabel("Entry Folder", 12, 78));
-        _entryFolderTextBox.SetBounds(160, 74, 445, 26);
-        foldersGroup.Controls.Add(_entryFolderTextBox);
-        _entryBrowseButton.SetBounds(612, 73, 92, 28);
+        foldersLayout.Controls.Add(MakeLabel("Entry Folder"), 0, 1);
+        _entryFolderTextBox.MinimumSize = new Size(300, 0);
+        foldersLayout.Controls.Add(_entryFolderTextBox, 1, 1);
+        _entryBrowseButton.AutoSize = true;
         _entryBrowseButton.Click += (_, _) => BrowseForFolder(_entryFolderTextBox);
-        foldersGroup.Controls.Add(_entryBrowseButton);
+        foldersLayout.Controls.Add(_entryBrowseButton, 2, 1);
 
-        _statusLabel.SetBounds(20, 300, 720, 24);
-        Controls.Add(_statusLabel);
-
-        _updateButton.SetBounds(548, 342, 92, 30);
-        _cancelButton.SetBounds(648, 342, 92, 30);
+        layout.Controls.Add(_statusLabel);
+        var buttons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.Right,
+            WrapContents = false,
+            Margin = new Padding(0, 12, 0, 0)
+        };
+        _updateButton.AutoSize = true;
+        _cancelButton.AutoSize = true;
         _updateButton.Click += async (_, _) => await UpdateConfigurationAsync();
-        Controls.Add(_updateButton);
-        Controls.Add(_cancelButton);
+        buttons.Controls.Add(_updateButton);
+        buttons.Controls.Add(_cancelButton);
+        layout.Controls.Add(buttons);
 
         AcceptButton = _updateButton;
         CancelButton = _cancelButton;
         UpdateRoleControls();
     }
 
-    private static Label MakeLabel(string text, int x, int y)
+    private static Label MakeLabel(string text)
     {
         return new Label
         {
             Text = text,
             AutoSize = true,
-            Location = new Point(x, y)
+            Anchor = AnchorStyles.Left
         };
     }
 
     private void UpdateRoleControls()
     {
         var role = GetSelectedRole();
-        _hostLabel.Visible = role == DatabaseRole.Host;
-        _hostNameValue.Visible = role == DatabaseRole.Host;
-        _clientHostLabel.Visible = role == DatabaseRole.Client;
-        _clientHostTextBox.Visible = role == DatabaseRole.Client;
+        _hostLabel.Parent!.Visible = role == DatabaseRole.Host;
+        _clientHostLabel.Parent!.Visible = role == DatabaseRole.Client;
     }
 
     private DatabaseRole GetSelectedRole()

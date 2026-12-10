@@ -539,6 +539,10 @@ if ($InstallMode -in @("HostAndClient", "SingleUser")) {
         throw "MySQL setup failed with exit code $LASTEXITCODE."
     }
 }
+else {
+    Ensure-Directory -Path $targetDatabaseDir
+    Copy-Item -LiteralPath (Join-Path $sourceDatabaseDir "ManageFirewall.ps1") -Destination (Join-Path $targetDatabaseDir "ManageFirewall.ps1") -Force
+}
 
 $desktopPath = [Environment]::GetFolderPath("Desktop")
 $startMenuProgramsPath = [Environment]::GetFolderPath("Programs")
@@ -561,13 +565,11 @@ if ($InstallMode -in @("HostAndClient", "SingleUser")) {
     Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Stop MySQL.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $stopArgs
 }
 
-if ($InstallMode -eq "HostAndClient") {
-    $powerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-    $hostScript = Join-Path $targetDatabaseDir "ManageFirewall.ps1"
-    $hostArgs = "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$hostScript`""
-    Install-Shortcut -ShortcutPath (Join-Path $desktopPath "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator
-    Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator
-}
+$powerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$firewallScript = Join-Path $targetDatabaseDir "ManageFirewall.ps1"
+$firewallArgs = "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$firewallScript`""
+Install-Shortcut -ShortcutPath (Join-Path $desktopPath "Manage Firewall.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $firewallArgs -RunAsAdministrator
+Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Manage Firewall.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $firewallArgs -RunAsAdministrator
 
 if (-not ("NavlightInstaller.ShellNotifications" -as [type])) {
     Add-Type -TypeDefinition @'

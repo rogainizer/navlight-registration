@@ -4,12 +4,48 @@ using System.Reflection;
 using System.Text.Json;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using MySqlConnector;
 using Xunit;
 
 namespace Navlight.Registration.App.Tests;
 
 public sealed class DatabaseStartupTests
 {
+    [Theory]
+    [InlineData("SingleUser", "localhost", "127.0.0.1")]
+    [InlineData("SingleUser", "::1", "127.0.0.1")]
+    [InlineData("", "localhost", "127.0.0.1")]
+    [InlineData("ClientOnly", "localhost", "localhost")]
+    [InlineData("HostAndClient", "localhost", "localhost")]
+    [InlineData("SingleUser", "other-host", "other-host")]
+    public void ConnectionStringMatchesSingleUserIpv4Listener(string mode, string server, string expectedServer)
+    {
+        var options = new DatabaseOptions { InstallationMode = mode, Server = server };
+
+        Assert.Equal(expectedServer, new MySqlConnectionStringBuilder(options.ToConnectionString()).Server);
+    }
+
+    [Fact]
+    public void FailureDetailsCanReadLogHeldOpenByServer()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "navlight-error-" + Guid.NewGuid().ToString("N") + ".log");
+        try
+        {
+            File.WriteAllText(path, "MySQL is ready");
+            using var serverLog = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            var details = new StringBuilder();
+
+            DatabaseFailureDetails.AppendLog(details, path, "MySQL log");
+
+            Assert.Contains("MySQL is ready", details.ToString());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void SingleUserStartRestrictsMySqlToLoopback()
     {

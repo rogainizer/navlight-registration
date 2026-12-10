@@ -96,7 +96,7 @@ internal static class DatabaseFailureDetails
         }
     }
 
-    private static void AppendLog(StringBuilder details, string path, string title)
+    internal static void AppendLog(StringBuilder details, string path, string title)
     {
         details.AppendLine();
         details.AppendLine($"{title}: {path}");
@@ -108,7 +108,18 @@ internal static class DatabaseFailureDetails
 
         try
         {
-            details.AppendLine(string.Join(Environment.NewLine, File.ReadLines(path).TakeLast(60)));
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var lines = new Queue<string>();
+            while (reader.ReadLine() is { } line)
+            {
+                lines.Enqueue(line);
+                if (lines.Count > 60)
+                {
+                    lines.Dequeue();
+                }
+            }
+            details.AppendLine(string.Join(Environment.NewLine, lines));
         }
         catch (Exception ex)
         {

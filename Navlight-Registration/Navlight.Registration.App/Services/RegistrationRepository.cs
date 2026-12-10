@@ -401,8 +401,37 @@ public sealed class RegistrationRepository
         }
     }
 
+    internal async Task<bool> SaveNewTeamWithNumberRetryAsync(TeamRegistration registration)
+    {
+        if (registration.TeamId != 0)
+        {
+            throw new InvalidOperationException("Only a new team can be saved with a team number retry.");
+        }
+
+        try
+        {
+            await SaveAdminTeamAsync(registration);
+            return false;
+        }
+        catch (MySqlException ex) when (IsDuplicateTeamNumber(ex.Number, ex.Message))
+        {
+            registration.TeamNumber = await GetNextTeamNumberAsync(registration.EventId);
+            await SaveAdminTeamAsync(registration);
+            return true;
+        }
+    }
+
+    internal static bool IsDuplicateTeamNumber(int errorNumber, string message)
+    {
+        return errorNumber == (int)MySqlErrorCode.DuplicateKeyEntry &&
+            (message.EndsWith("for key 'Team.UQ_Team_Event_Number'", StringComparison.OrdinalIgnoreCase) ||
+             message.EndsWith("for key 'UQ_Team_Event_Number'", StringComparison.OrdinalIgnoreCase));
+    }
+
     public async Task SaveAdminTeamAsync(TeamRegistration registration)
     {
+        registration.ApplyNewTeamDefaults();
+
         const string insertTeamSql = """
             INSERT INTO Team (EventId, TeamNumber, Name, CategoryId, CourseId, Registered, RegisteredAt, FlightPlan, FlightPlanAt)
             VALUES (

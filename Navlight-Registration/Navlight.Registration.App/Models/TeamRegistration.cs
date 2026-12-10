@@ -15,4 +15,22 @@ public sealed class TeamRegistration
     public DateTime LastUpdatedAt { get; set; }
     public List<CompetitorRecord> Competitors { get; set; } = [];
     public List<string> TagCodes { get; set; } = [];
+
+    internal void ApplyNewTeamDefaults()
+    {
+        if (TeamId != 0)
+        {
+            return;
+        }
+
+        if (TagCodes.Any(tagCode => !string.IsNullOrWhiteSpace(tagCode)))
+        {
+            Registered = true;
+        }
+
+        if (!Competitors.Any(competitor => !string.IsNullOrWhiteSpace(competitor.Name)))
+        {
+            Competitors = [new CompetitorRecord { Name = Name }];
+        }
+    }
 }

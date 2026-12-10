@@ -125,7 +125,7 @@ New-Item -ItemType Directory -Path $installerPublishDir | Out-Null
 New-Item -ItemType Directory -Path $payloadRoot | Out-Null
 
 Write-Host "Publishing Navlight Registration app..."
-& dotnet publish $projectPath -c $Configuration -r $RuntimeIdentifier --self-contained true -o $publishDir
+& dotnet publish $projectPath -c $Configuration -r $RuntimeIdentifier --self-contained true -o $publishDir "-p:InformationalVersion=$releaseVersion" "-p:IncludeSourceRevisionInInformationalVersion=false"
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE."
 }

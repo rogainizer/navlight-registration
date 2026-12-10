@@ -4,14 +4,15 @@ $shortcutFunction = $ast.Find({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Install-Shortcut"
 }, $true).Extent.Text
-$hostShortcutBlock = $ast.Find({
+$firewallShortcutCommands = @($ast.FindAll({
     param($node)
-    $node -is [System.Management.Automation.Language.IfStatementAst] -and
-        $node.Extent.Text -match 'Navlight Start Multi-User Host\.lnk'
-}, $true).Extent.Text
+    $node -is [System.Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -eq "Install-Shortcut" -and
+        $node.Extent.Text -match 'Manage Firewall\.lnk'
+}, $true))
 Invoke-Expression $shortcutFunction
 
-Describe "Multi-user host shortcut" {
+Describe "Manage Firewall shortcut" {
     BeforeEach {
         $testRoot = Join-Path $TestDrive ([Guid]::NewGuid().ToString("N"))
         $desktopPath = Join-Path $testRoot "Desktop With Spaces"
@@ -20,12 +21,23 @@ Describe "Multi-user host shortcut" {
         New-Item -ItemType Directory -Path $desktopPath, $startMenuFolder, $targetDatabaseDir -Force | Out-Null
     }
 
-    It "creates elevated shortcuts for HostAndClient using the installed script" {
-        $InstallMode = "HostAndClient"
-        Invoke-Expression $hostShortcutBlock
+    It "creates elevated shortcuts in every install mode using the installed script" {
+        $firewallShortcutCommands.Count | Should Be 2
+        $powerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+        $firewallScript = Join-Path $targetDatabaseDir "ManageFirewall.ps1"
+        $firewallArgs = "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$firewallScript`""
+
+        foreach ($command in $firewallShortcutCommands) {
+            $parent = $command.Parent
+            while ($null -ne $parent) {
+                ($parent -is [System.Management.Automation.Language.IfStatementAst]) | Should Be $false
+                $parent = $parent.Parent
+            }
+            Invoke-Expression $command.Extent.Text
+        }
 
         foreach ($folder in @($desktopPath, $startMenuFolder)) {
-            $path = Join-Path $folder "Navlight Start Multi-User Host.lnk"
+            $path = Join-Path $folder "Manage Firewall.lnk"
             Test-Path -LiteralPath $path | Should Be $true
             $bytes = [IO.File]::ReadAllBytes($path)
             ([BitConverter]::ToUInt32($bytes, 20) -band 0x2000) | Should Be 0x2000
@@ -34,14 +46,6 @@ Describe "Multi-user host shortcut" {
             $shortcut.WorkingDirectory | Should Be $targetDatabaseDir
             $shortcut.Arguments | Should Be "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $targetDatabaseDir 'ManageFirewall.ps1')`""
         }
-    }
-
-    It "does not create host shortcuts for other installation modes" {
-        foreach ($InstallMode in @("ClientOnly", "SingleUser")) {
-            Invoke-Expression $hostShortcutBlock
-        }
-        Test-Path -LiteralPath (Join-Path $desktopPath "Navlight Start Multi-User Host.lnk") | Should Be $false
-        Test-Path -LiteralPath (Join-Path $startMenuFolder "Navlight Start Multi-User Host.lnk") | Should Be $false
     }
 
     It "does not elevate ordinary shortcuts" {

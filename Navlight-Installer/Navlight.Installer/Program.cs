@@ -421,6 +421,14 @@ internal static class InstallerEngine
             progress.Report("Initializing MySQL...");
             SetupMySql(targetDatabaseDir, options.DatabasePassword, options.DatabasePort, Path.Combine(targetDatabaseDir, "schema.sql"), progress);
         }
+        else
+        {
+            Directory.CreateDirectory(targetDatabaseDir);
+            File.Copy(
+                Path.Combine(sourceDatabaseDir, "ManageFirewall.ps1"),
+                Path.Combine(targetDatabaseDir, "ManageFirewall.ps1"),
+                true);
+        }
 
         progress.Report("Creating shortcuts...");
         var desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -453,14 +461,11 @@ internal static class InstallerEngine
             CreateShortcut(Path.Combine(startMenuFolder, "Navlight Stop MySQL.lnk"), stopMySqlTarget, targetDatabaseDir, stopMySqlArgs);
         }
 
-        if (options.Mode == InstallMode.HostAndClient)
-        {
-            var powerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var hostScript = Path.Combine(targetDatabaseDir, "ManageFirewall.ps1");
-            var hostArgs = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{hostScript}\"";
-            CreateShortcut(Path.Combine(desktopPath, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
-            CreateShortcut(Path.Combine(startMenuFolder, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
-        }
+        var powerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var firewallScript = Path.Combine(targetDatabaseDir, "ManageFirewall.ps1");
+        var firewallArgs = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{firewallScript}\"";
+        CreateShortcut(Path.Combine(desktopPath, "Manage Firewall.lnk"), powerShell, targetDatabaseDir, firewallArgs, runAsAdministrator: true);
+        CreateShortcut(Path.Combine(startMenuFolder, "Manage Firewall.lnk"), powerShell, targetDatabaseDir, firewallArgs, runAsAdministrator: true);
 
         const uint associationsChanged = 0x08000000;
         const uint flush = 0x00001000;

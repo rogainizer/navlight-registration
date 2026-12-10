@@ -2,6 +2,9 @@
 
 Navlight is a Windows desktop registration system for a rogaine event. It uses a shared MySQL database on the local network so multiple client PCs can work against the same event data.
 
+When a new team is saved with assigned tags, it is marked registered. If no team members are supplied, a member with the team name is added automatically.
+If another user has already taken its team number, the Add Team dialog retries once with the next number and reports the change. If that number is also taken, the save fails so you can choose a number and retry.
+
 ## Install options
 
 - `HostAndClient`: installs the desktop app and a local MySQL database on the host PC
@@ -76,9 +79,10 @@ The installer will:
 - install the app and database files
 - install the sample `Entries.xlsx` spreadsheet in the app folder and its `EntryLists` subfolder
 - install the sample `entero.csv` import file in the app's `EntryLists` subfolder
-- create shortcuts for the app, MySQL start/stop scripts, and the multi-user host server
+- create shortcuts for the app, MySQL start/stop scripts, and **Manage Firewall**
 
 After installing, open Navlight and select **Configuration** from the startup menu. Set the database mode to **Host** on the PC that holds the database, or **Client** on each additional PC. Client mode uses the host computer name you enter. Select **Update** to apply the mode and restart or connect to the database.
+The Configuration dialog also displays the installed app version.
 
 For older installations without an `InstallationMode` setting, the app defaults to Single User. Select the correct mode from the startup **Configuration** option after updating the app. Do not overwrite an existing installation unless you have backed up its database and event data; confirming an overwrite permanently removes them.
 
@@ -119,6 +123,7 @@ For an existing installation without the script, copy `Diagnose-NavlightClient.p
 Use this when the app and database will both run on one PC and no other client PCs need to connect.
 
 The installer uses the local database account `root` with password `root`. Keep this setup local to the PC and do not expose its MySQL port to the network.
+Single-user connections use IPv4 loopback even when the configured server is `localhost`, matching the local MySQL listener.
 
 1. Download the latest release ZIP from:
 
@@ -152,6 +157,7 @@ The installer will:
 - install the sample `Entries.xlsx` spreadsheet in the app folder and its `EntryLists` subfolder
 - install the sample `entero.csv` import file in the app's `EntryLists` subfolder
 - create shortcuts for the app and MySQL start/stop scripts
+- create a **Manage Firewall** shortcut
 
 ## Client install
 
@@ -175,6 +181,7 @@ The installer will prompt for:
 - the embedded MySQL package is used automatically
 
 The sample `Entries.xlsx` spreadsheet is installed in the app folder, and `entero.csv` is installed in its `EntryLists` subfolder.
+The installer also creates a **Manage Firewall** shortcut.
 
 ## Notes
 
@@ -194,6 +201,7 @@ If you are building the installer bundle locally from source, run this from the 
 ```
 
 This creates a versioned ZIP such as `dist\navlight-registration-v1.0.0-win-x64.zip`.
+The app's Configuration dialog displays the same release version.
 
 ## Build a single installer EXE
 

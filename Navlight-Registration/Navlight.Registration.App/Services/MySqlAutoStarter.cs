@@ -89,8 +89,10 @@ internal static class MySqlAutoStarter
         {
             if (!WaitForDatabaseConnection(options, TimeSpan.FromSeconds(25), singleUserOnly ? process : null, singleUserOnly ? dataRoot : null))
             {
-                MySqlInteractionLogger.LogError($"Auto-start failed: MySQL not ready on port {options.Port} after timeout.");
-                throw new InvalidOperationException($"MySQL did not become ready on port {options.Port} using the local database files.");
+                var connectionError = GetConnectionError(options);
+                MySqlInteractionLogger.LogError($"Auto-start failed: MySQL not ready on port {options.Port} after timeout." +
+                    (connectionError is null ? " Check that the server uses the expected data folder." : $" Connection error: {connectionError.Message}"));
+                throw new InvalidOperationException($"MySQL did not become ready on port {options.Port} using the local database files.", connectionError);
             }
 
             _startedMysqlRoot = mysqlRoot;

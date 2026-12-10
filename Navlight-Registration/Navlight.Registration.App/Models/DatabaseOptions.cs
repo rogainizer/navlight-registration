@@ -30,7 +30,10 @@ public sealed class DatabaseOptions
     {
         var builder = new MySqlConnectionStringBuilder
         {
-            Server = Server,
+            Server = IsSingleUserInstallation &&
+                (string.Equals(Server, "localhost", StringComparison.OrdinalIgnoreCase) || Server == "::1")
+                ? "127.0.0.1"
+                : Server,
             Port = (uint)Port,
             Database = Database,
             UserID = User,

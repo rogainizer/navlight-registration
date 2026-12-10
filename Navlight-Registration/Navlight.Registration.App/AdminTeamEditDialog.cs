@@ -510,7 +510,7 @@ public sealed class AdminTeamEditDialog : Form
             .Cast<string>()
             .ToList();
 
-        if (competitorNames.Count == 0)
+        if (competitorNames.Count == 0 && _teamId.HasValue)
         {
             SetStatus("At least one competitor is required.", true);
             return;
@@ -541,12 +541,27 @@ public sealed class AdminTeamEditDialog : Form
                 return;
             }
 
-            await _repository.SaveAdminTeamAsync(_team);
+            var renumbered = false;
+            if (_teamId.HasValue)
+            {
+                await _repository.SaveAdminTeamAsync(_team);
+            }
+            else
+            {
+                renumbered = await _repository.SaveNewTeamWithNumberRetryAsync(_team);
+            }
+
+            if (renumbered)
+            {
+                MessageBox.Show(this, $"Team number {teamNumber} was already in use. The team was saved as number {_team.TeamNumber}.",
+                    "Team Number Changed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             DialogResult = DialogResult.OK;
             Close();
         }
         catch (Exception ex)
         {
+            _teamNumberTextBox.Text = _team.TeamNumber;
             SetStatus(ex.Message, true);
         }
         finally
