@@ -5,6 +5,8 @@ Navlight is a Windows desktop registration system for a rogaine event. It uses a
 When a new team is saved with assigned tags, it is marked registered. If no team members are supplied, a member with the team name is added automatically.
 If another user has already taken its team number, the Add Team dialog retries once with the next number and reports the change. If that number is also taken, the save fails so you can choose a number and retry.
 
+In Registration and Tag Assignment, press **Alt+T** to activate **Assign Tag** when it is available.
+
 ## Install options
 
 - `HostAndClient`: installs the desktop app and a local MySQL database on the host PC
@@ -108,6 +110,7 @@ Remove-NetFirewallRule -Name "NavlightMultiUserMySQL-3306"
 On each client, set the mode to **Client** and enter the host computer name. The configured database port and name, user `root`, and host root password must match. The installer defaults the password to `root`. **Root has full database administration privileges, and connections are not encrypted.** Use only a trusted network, and do not forward the database port from the router. A previously created `navlight` account is not removed automatically.
 
 The startup Configuration window also sets **Navlight Folder**, the default folder for Admin exports, and **Entry Folder**, the default folder for Admin imports. Both folders must exist when you apply the configuration.
+In Client mode, Admin's **Clear Database**, **Navlight Export**, and **Entry Load** actions are disabled. Use the host or Single User mode for these actions.
 
 ### Diagnose a client connection
 

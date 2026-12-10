@@ -14,6 +14,7 @@ public sealed class AdminForm : Form
     private const int FilterHeaderIconPadding = 20;
 
     private readonly RegistrationRepository _repository;
+    private readonly bool _clientMode;
     private readonly DataGridView _teamsGrid;
     private readonly TextBox _teamSearchTextBox;
     private readonly ComboBox _categoryFilterComboBox;
@@ -37,14 +38,19 @@ public sealed class AdminForm : Form
     private SortOrder _sortOrder = SortOrder.Ascending;
     private bool _suppressFilterChangeHandling;
 
-    public AdminForm()
+    public AdminForm() : this(DatabaseOptions.Load())
+    {
+    }
+
+    internal AdminForm(DatabaseOptions databaseOptions)
     {
         Text = "Navlight Admin";
         NavlightBranding.ApplyWindowIcon(this);
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1200, 720);
 
-        _repository = new RegistrationRepository(DatabaseOptions.Load());
+        _repository = new RegistrationRepository(databaseOptions);
+        _clientMode = databaseOptions.IsClientInstallation;
         _editActionIcon = CreateEditActionIcon();
         _deleteActionIcon = CreateDeleteActionIcon();
         _addActionIcon = CreateAddActionIcon();
@@ -66,7 +72,7 @@ public sealed class AdminForm : Form
             Dock = DockStyle.Fill,
             AutoSize = true,
             ColumnCount = 8,
-            RowCount = 3,
+            RowCount = 4,
             Margin = new Padding(0, 0, 0, 12)
         };
         headingPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -77,6 +83,7 @@ public sealed class AdminForm : Form
         headingPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headingPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headingPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        headingPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         headingPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         headingPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         headingPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -128,7 +135,8 @@ public sealed class AdminForm : Form
             Margin = new Padding(0, 0, 8, 0),
             FlatStyle = FlatStyle.Flat,
             ForeColor = Color.Firebrick,
-            Font = new Font(Font, FontStyle.Bold)
+            Font = new Font(Font, FontStyle.Bold),
+            Enabled = !_clientMode
         };
         _clearDatabaseButton.FlatAppearance.BorderColor = Color.Firebrick;
         _clearDatabaseButton.FlatAppearance.BorderSize = 1;
@@ -140,7 +148,8 @@ public sealed class AdminForm : Form
             AutoSize = true,
             Height = 36,
             Anchor = AnchorStyles.Right,
-            Margin = new Padding(20, 0, 8, 0)
+            Margin = new Padding(20, 0, 8, 0),
+            Enabled = !_clientMode
         };
         _exportButton.Click += async (_, _) => await ExportDatabaseAsync();
         _actionToolTip.SetToolTip(_exportButton, "Export the entries to Navlight TagNums.txt file");
@@ -151,7 +160,8 @@ public sealed class AdminForm : Form
             AutoSize = true,
             Height = 36,
             Anchor = AnchorStyles.Right,
-            Margin = new Padding(0, 0, 8, 0)
+            Margin = new Padding(0, 0, 8, 0),
+            Enabled = !_clientMode
         };
         _loadButton.Click += async (_, _) => await OpenImportDialogAsync();
         _actionToolTip.SetToolTip(_loadButton, "Load the entry list into the registration database");
@@ -238,6 +248,19 @@ public sealed class AdminForm : Form
 
         headingPanel.Controls.Add(filterGroup, 0, 2);
         headingPanel.SetColumnSpan(filterGroup, 8);
+
+        if (_clientMode)
+        {
+            var clientModeLabel = new Label
+            {
+                Text = "Clear Database, Navlight Export and Entry Load are available on the host or in Single User mode.",
+                AutoSize = true,
+                ForeColor = Color.DimGray,
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            headingPanel.Controls.Add(clientModeLabel, 0, 3);
+            headingPanel.SetColumnSpan(clientModeLabel, 8);
+        }
 
         _teamsGrid = new DataGridView
         {
@@ -1171,9 +1194,9 @@ public sealed class AdminForm : Form
     private void ToggleBusyState(bool busy, string? status = null)
     {
         UseWaitCursor = busy;
-        _clearDatabaseButton.Enabled = !busy;
-        _exportButton.Enabled = !busy;
-        _loadButton.Enabled = !busy;
+        _clearDatabaseButton.Enabled = !busy && !_clientMode;
+        _exportButton.Enabled = !busy && !_clientMode;
+        _loadButton.Enabled = !busy && !_clientMode;
         _printButton.Enabled = !busy;
         _refreshButton.Enabled = !busy;
         _closeButton.Enabled = !busy;

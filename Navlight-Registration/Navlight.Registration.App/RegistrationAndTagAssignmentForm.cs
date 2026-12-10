@@ -380,7 +380,7 @@ public sealed class RegistrationAndTagAssignmentForm : Form
 
         _assignTagButton = new Button
         {
-            Text = "Assign Tag",
+            Text = "Assign &Tag",
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Height = 36,
