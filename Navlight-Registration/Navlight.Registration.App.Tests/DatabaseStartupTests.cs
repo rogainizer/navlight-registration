@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Diagnostics;
 using MySqlConnector;
 using Xunit;
 
@@ -53,7 +54,7 @@ public sealed class DatabaseStartupTests
 
         Assert.Contains("--bind-address=127.0.0.1", startInfo.ArgumentList);
         Assert.Contains("--mysqlx=OFF", startInfo.ArgumentList);
-        Assert.Contains("--skip-enable-named-pipe", startInfo.ArgumentList);
+        Assert.Contains("--named-pipe=OFF", startInfo.ArgumentList);
     }
 
     [Fact]
@@ -74,6 +75,31 @@ public sealed class DatabaseStartupTests
         {
             listener.Stop();
         }
+    }
+
+    [Fact]
+    public void SingleUserReusesOnlyTheVerifiedOwnedProcessOnTheConfiguredPort()
+    {
+        using var process = Process.GetCurrentProcess();
+        var options = new DatabaseOptions { Server = "localhost", Port = 3306 };
+        var otherPort = new DatabaseOptions { Server = "localhost", Port = 3307 };
+        var mysqlRoot = Path.Combine(Path.GetTempPath(), "navlight-test", "mysql");
+        var expectedDataRoot = Path.Combine(Path.GetTempPath(), "navlight-test", "data");
+        var checks = 0;
+        bool Verify(DatabaseOptions actual, string dataRoot)
+        {
+            checks++;
+            Assert.Same(options, actual);
+            Assert.Equal(expectedDataRoot, dataRoot);
+            return true;
+        }
+
+        Assert.True(MySqlAutoStarter.CanReuseOwnedSingleUserDatabase(process, options, mysqlRoot, options, Verify));
+        Assert.False(MySqlAutoStarter.CanReuseOwnedSingleUserDatabase(null, options, mysqlRoot, options, Verify));
+        Assert.False(MySqlAutoStarter.CanReuseOwnedSingleUserDatabase(process, otherPort, mysqlRoot, options, Verify));
+        Assert.False(MySqlAutoStarter.CanReuseOwnedSingleUserDatabase(process, options, null, options, Verify));
+        Assert.False(MySqlAutoStarter.CanReuseOwnedSingleUserDatabase(process, options, mysqlRoot, options, (_, _) => false));
+        Assert.Equal(1, checks);
     }
 
     [Theory]

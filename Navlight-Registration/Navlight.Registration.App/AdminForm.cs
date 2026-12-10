@@ -136,7 +136,7 @@ public sealed class AdminForm : Form
 
         _exportButton = new Button
         {
-            Text = "Export",
+            Text = "Navlight Export",
             AutoSize = true,
             Height = 36,
             Anchor = AnchorStyles.Right,
@@ -147,7 +147,7 @@ public sealed class AdminForm : Form
 
         _loadButton = new Button
         {
-            Text = "Load",
+            Text = "Entry Load",
             AutoSize = true,
             Height = 36,
             Anchor = AnchorStyles.Right,

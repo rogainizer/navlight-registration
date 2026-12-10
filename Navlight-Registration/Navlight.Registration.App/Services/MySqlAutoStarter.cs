@@ -12,8 +12,17 @@ internal static class MySqlAutoStarter
     private static string? _startedMysqlRoot;
     private static DatabaseOptions? _startedOptions;
     private static Process? _singleUserProcess;
+    private static readonly object SyncRoot = new();
 
     public static void EnsureStartedIfNeeded(DatabaseOptions options, bool singleUserOnly = false)
+    {
+        lock (SyncRoot)
+        {
+            EnsureStartedIfNeededCore(options, singleUserOnly);
+        }
+    }
+
+    private static void EnsureStartedIfNeededCore(DatabaseOptions options, bool singleUserOnly)
     {
         if (!ShouldAttemptLocalStart(options.Server))
         {
@@ -23,6 +32,34 @@ internal static class MySqlAutoStarter
             }
             MySqlInteractionLogger.LogInfo($"Auto-start skipped for non-local server '{options.Server}'.");
             return;
+        }
+
+        if (singleUserOnly && _singleUserProcess is { } ownedProcess)
+        {
+            if (ownedProcess.HasExited)
+            {
+                ownedProcess.Dispose();
+                _singleUserProcess = null;
+                _startedMysqlRoot = null;
+                _startedOptions = null;
+            }
+            else
+            {
+                if (_startedOptions?.Port != options.Port || _startedMysqlRoot is null)
+                {
+                    throw new InvalidOperationException("Navlight already started a single-user database with different settings.");
+                }
+
+                if (CanReuseOwnedSingleUserDatabase(ownedProcess, _startedOptions, _startedMysqlRoot, options, CanOpenDatabaseConnection))
+                {
+                    return;
+                }
+
+                var connectionError = GetConnectionError(options);
+                throw new InvalidOperationException(
+                    "Navlight's single-user MySQL process is running, but its local database could not be verified.",
+                    connectionError);
+            }
         }
 
         if (!singleUserOnly && CanOpenDatabaseConnection(options))
@@ -131,6 +168,19 @@ internal static class MySqlAutoStarter
         }
 
         MySqlInteractionLogger.LogInfo($"Auto-start success: MySQL is ready on {options.Server}:{options.Port}.");
+    }
+
+    internal static bool CanReuseOwnedSingleUserDatabase(
+        Process? process, DatabaseOptions? startedOptions, string? mysqlRoot, DatabaseOptions options,
+        Func<DatabaseOptions, string, bool> verifyConnection)
+    {
+        if (process is null || process.HasExited || startedOptions?.Port != options.Port || mysqlRoot is null)
+        {
+            return false;
+        }
+
+        var dataRoot = Path.Combine(Directory.GetParent(mysqlRoot)!.FullName, "data");
+        return verifyConnection(options, dataRoot) && !process.HasExited;
     }
 
     internal static void StopLocalForConfigurationChange(DatabaseOptions options)
@@ -243,13 +293,21 @@ internal static class MySqlAutoStarter
         {
             startInfo.ArgumentList.Add("--bind-address=127.0.0.1");
             startInfo.ArgumentList.Add("--mysqlx=OFF");
-            startInfo.ArgumentList.Add("--skip-enable-named-pipe");
+            startInfo.ArgumentList.Add("--named-pipe=OFF");
         }
 
         return startInfo;
     }
 
     public static void StopIfStarted()
+    {
+        lock (SyncRoot)
+        {
+            StopIfStartedCore();
+        }
+    }
+
+    private static void StopIfStartedCore()
     {
         if (_startedMysqlRoot is null || _startedOptions is null)
         {

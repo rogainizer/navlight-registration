@@ -124,6 +124,7 @@ Use this when the app and database will both run on one PC and no other client P
 
 The installer uses the local database account `root` with password `root`. Keep this setup local to the PC and do not expose its MySQL port to the network.
 Single-user connections use IPv4 loopback even when the configured server is `localhost`, matching the local MySQL listener.
+Navlight reuses the single-user MySQL instance it started; an unrelated process using the database port is still rejected.
 
 1. Download the latest release ZIP from:
 
