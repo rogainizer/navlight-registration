@@ -27,6 +27,7 @@ public sealed class AdminForm : Form
     private readonly Button _refreshButton;
     private readonly Button _closeButton;
     private readonly ContextMenuStrip _headerFilterMenu;
+    private readonly ToolTip _actionToolTip = new();
     private readonly Label _statusLabel;
     private readonly Bitmap _editActionIcon;
     private readonly Bitmap _deleteActionIcon;
@@ -142,6 +143,7 @@ public sealed class AdminForm : Form
             Margin = new Padding(20, 0, 8, 0)
         };
         _exportButton.Click += async (_, _) => await ExportDatabaseAsync();
+        _actionToolTip.SetToolTip(_exportButton, "Export the entries to Navlight TagNums.txt file");
 
         _loadButton = new Button
         {
@@ -152,6 +154,7 @@ public sealed class AdminForm : Form
             Margin = new Padding(0, 0, 8, 0)
         };
         _loadButton.Click += async (_, _) => await OpenImportDialogAsync();
+        _actionToolTip.SetToolTip(_loadButton, "Load the entry list into the registration database");
 
         _printButton = new Button
         {
@@ -716,8 +719,10 @@ public sealed class AdminForm : Form
 
     private async Task ExportDatabaseAsync()
     {
+        var navlightFolder = NavlightConfiguration.Load().NavlightFolder;
         using var dialog = new SaveFileDialog
         {
+            InitialDirectory = Directory.Exists(navlightFolder) ? navlightFolder : AppContext.BaseDirectory,
             Filter = "Tab-separated file (*.tsv)|*.tsv|Text file (*.txt)|*.txt|All Files (*.*)|*.*",
             Title = "Save test export file",
             FileName = "TagNums.txt",
@@ -1252,5 +1257,15 @@ public sealed class AdminForm : Form
         return team.Tags
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Any(tag => tag.Equals(searchTerm, StringComparison.OrdinalIgnoreCase));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _actionToolTip.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

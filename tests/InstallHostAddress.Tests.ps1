@@ -23,6 +23,6 @@ Describe "Host installer address validation" {
 
     It "rejects loopback even if returned as a local address" {
         Mock Get-HostNetworkAddresses { [Net.IPAddress]::Loopback }
-        { Assert-HostAddress -Server "127.0.0.1" } | Should Throw "not an address of this PC"
+        { Assert-HostAddress -Server "127.0.0.1" } | Should Throw "does not resolve to an active network address"
     }
 }

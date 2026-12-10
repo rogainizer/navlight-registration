@@ -16,9 +16,9 @@ public sealed class RegistrationRepository
 
     private async Task<MySqlConnection> OpenConnectionAsync()
     {
-        if (!_databaseOptions.IsHostInstallation && MySqlAutoStarter.ShouldAttemptLocalStart(_databaseOptions.Server))
+        if (_databaseOptions.IsSingleUserInstallation)
         {
-            MySqlAutoStarter.EnsureStartedIfNeeded(_databaseOptions);
+            MySqlAutoStarter.EnsureStartedIfNeeded(_databaseOptions, singleUserOnly: true);
         }
 
         MySqlInteractionLogger.LogConnectionAttempt(_databaseOptions, "initial");
@@ -29,11 +29,11 @@ public sealed class RegistrationRepository
             MySqlInteractionLogger.LogInfo("Connection open success (initial)");
             return connection;
         }
-        catch (Exception ex) when (!_databaseOptions.IsHostInstallation && ShouldRetryAfterAutoStart(ex))
+        catch (Exception ex) when (_databaseOptions.IsSingleUserInstallation && ShouldRetryAfterAutoStart(ex))
         {
             MySqlInteractionLogger.LogError($"Connection open failed (initial): {ex.Message}");
             await connection.DisposeAsync();
-            MySqlAutoStarter.EnsureStartedIfNeeded(_databaseOptions);
+            MySqlAutoStarter.EnsureStartedIfNeeded(_databaseOptions, singleUserOnly: true);
 
             MySqlInteractionLogger.LogConnectionAttempt(_databaseOptions, "retry-after-autostart");
             var retryConnection = new MySqlConnection(_connectionString);

@@ -32,7 +32,7 @@ Describe "Multi-user host shortcut" {
             $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
             $shortcut.TargetPath | Should Be (Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe")
             $shortcut.WorkingDirectory | Should Be $targetDatabaseDir
-            $shortcut.Arguments | Should Be "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $targetDatabaseDir 'StartMultiUserHostServer.ps1')`""
+            $shortcut.Arguments | Should Be "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $targetDatabaseDir 'ManageFirewall.ps1')`""
         }
     }
 

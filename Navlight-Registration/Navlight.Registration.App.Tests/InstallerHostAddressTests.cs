@@ -39,13 +39,12 @@ public sealed class InstallerHostAddressTests
             optionsType.GetProperty("Mode")!.SetValue(options, Enum.Parse(modeType, "HostAndClient"));
             optionsType.GetProperty("InstallRoot")!.SetValue(options, destination);
             optionsType.GetProperty("DatabaseServer")!.SetValue(options, "127.0.0.1");
-            optionsType.GetProperty("DhcpReservationConfirmed")!.SetValue(options, true);
 
             var run = engine.GetMethod("Run", BindingFlags.Static | BindingFlags.Public)!;
             var failure = Assert.Throws<TargetInvocationException>(() =>
                 run.Invoke(null, new object[] { bundle, options, new Progress<string>() }));
 
-            Assert.Contains("not an address of this PC", failure.InnerException!.Message);
+            Assert.Contains("does not resolve to an active network address", failure.InnerException!.Message);
             Assert.False(Directory.Exists(destination));
         }
         finally

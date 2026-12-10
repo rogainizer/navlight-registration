@@ -14,7 +14,7 @@ public sealed class InstallerShortcutTests
         Directory.CreateDirectory(directory);
         var shortcutPath = Path.Combine(directory, "test.lnk");
         var target = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var arguments = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{Path.Combine(directory, "StartMultiUserHostServer.ps1")}\"";
+        var arguments = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{Path.Combine(directory, "ManageFirewall.ps1")}\"";
 
         try
         {

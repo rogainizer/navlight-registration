@@ -5,8 +5,6 @@ namespace Navlight.Registration.App.Models;
 
 public sealed class DatabaseOptions
 {
-    private static string? _sessionServer;
-
     public string Server { get; init; } = string.Empty;
     public int Port { get; init; } = 3306;
     public string Database { get; init; } = string.Empty;
@@ -15,6 +13,8 @@ public sealed class DatabaseOptions
     public string InstallationMode { get; init; } = string.Empty;
 
     internal bool IsHostInstallation => string.Equals(InstallationMode, "HostAndClient", StringComparison.OrdinalIgnoreCase);
+    internal bool IsClientInstallation => string.Equals(InstallationMode, "ClientOnly", StringComparison.OrdinalIgnoreCase);
+    internal bool IsSingleUserInstallation => !IsHostInstallation && !IsClientInstallation;
 
     internal DatabaseOptions WithServer(string server) => new()
     {
@@ -25,8 +25,6 @@ public sealed class DatabaseOptions
         Password = Password,
         InstallationMode = InstallationMode
     };
-
-    internal static void UseLocalServerForSession() => _sessionServer = "127.0.0.1";
 
     public string ToConnectionString()
     {
@@ -66,7 +64,7 @@ public sealed class DatabaseOptions
 
         return new DatabaseOptions
         {
-            Server = _sessionServer ?? databaseSection.GetProperty("Server").GetString() ?? string.Empty,
+            Server = databaseSection.GetProperty("Server").GetString() ?? string.Empty,
             Port = databaseSection.GetProperty("Port").GetInt32(),
             Database = databaseSection.GetProperty("Database").GetString() ?? string.Empty,
             User = databaseSection.GetProperty("User").GetString() ?? string.Empty,

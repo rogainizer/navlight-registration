@@ -1,3 +1,6 @@
+using Navlight.Registration.App.Models;
+using Navlight.Registration.App.Services;
+
 namespace Navlight.Registration.App;
 
 public enum AppMode
@@ -20,22 +23,23 @@ public sealed class ModeSelectionForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ClientSize = new Size(630, 570);
+        ClientSize = new Size(630, 640);
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 7,
+            RowCount = 8,
             Padding = new Padding(20)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var logoPictureBox = new PictureBox
@@ -94,20 +98,30 @@ public sealed class ModeSelectionForm : Form
         };
         adminButton.Click += (_, _) => SelectMode(AppMode.Admin);
 
+        var configurationButton = new Button
+        {
+            Text = "Configuration",
+            Dock = DockStyle.Fill,
+            Height = 56,
+            Margin = new Padding(0)
+        };
+        configurationButton.Click += (_, _) => OpenConfiguration();
+
         var cancelButton = new Button
         {
             Text = "Cancel",
             AutoSize = true,
             Anchor = AnchorStyles.Right,
             DialogResult = DialogResult.Cancel,
-            Margin = new Padding(0, 12, 0, 0)
+            Margin = new Padding(0, 8, 0, 0)
         };
 
         layout.Controls.Add(registrationButton, 0, 2);
         layout.Controls.Add(tagAssignmentButton, 0, 3);
         layout.Controls.Add(combinedButton, 0, 4);
         layout.Controls.Add(adminButton, 0, 5);
-        layout.Controls.Add(cancelButton, 0, 6);
+        layout.Controls.Add(configurationButton, 0, 6);
+        layout.Controls.Add(cancelButton, 0, 7);
 
         Controls.Add(layout);
         AcceptButton = registrationButton;
@@ -119,5 +133,32 @@ public sealed class ModeSelectionForm : Form
         SelectedMode = mode;
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    private void OpenConfiguration()
+    {
+        try
+        {
+            using var form = new ConfigurationForm();
+            form.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            DatabaseOptions? options = null;
+            Exception? configurationError = null;
+            try
+            {
+                options = DatabaseOptions.Load();
+            }
+            catch (Exception loadError)
+            {
+                configurationError = loadError;
+            }
+
+            DatabaseErrorDialog.Show(
+                this,
+                "Configuration Could Not Be Opened",
+                DatabaseFailureDetails.Create(ex, options, configurationError));
+        }
     }
 }

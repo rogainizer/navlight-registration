@@ -1,9 +1,9 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [ValidateSet("ClientOnly", "HostAndClient", "SingleUser")]
-    [string]$InstallMode,
+    [string]$InstallMode = "SingleUser",
     [string]$InstallRoot,
-    [string]$DatabaseServer = "192.168.1.110",
+    [string]$DatabaseServer = "",
     [int]$DatabasePort = 3306,
     [string]$DatabaseName = "navlight-registration",
     [string]$DatabaseUser = "root",
@@ -18,7 +18,7 @@ param(
     [string]$DefaultGateway,
     [string[]]$DnsServers = @(),
     [switch]$NonInteractive,
-    [switch]$DhcpReservationConfirmed,
+    [switch]$OverwriteConfirmed,
     [switch]$DownloadMySqlAutomatically
 )
 
@@ -117,6 +117,40 @@ function Ensure-Directory {
     }
 }
 
+function Remove-ExistingInstallation {
+    param(
+        [string]$InstallRoot,
+        [int]$DatabasePort
+    )
+
+    $targetAppDir = Join-Path $InstallRoot "Navlight.Registration.App"
+    $targetDatabaseDir = Join-Path $InstallRoot "Database"
+    $settingsPath = Join-Path $targetAppDir "appsettings.json"
+    $stopMySqlScript = Join-Path $targetDatabaseDir "stop-mysql.ps1"
+
+    if ((Test-Path -LiteralPath $settingsPath -PathType Leaf) -and
+        (Test-Path -LiteralPath $stopMySqlScript -PathType Leaf)) {
+        $existingSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+        $existingDatabase = $existingSettings.Database
+        $existingPort = $DatabasePort
+        $parsedPort = 0
+        if ($existingDatabase -and [int]::TryParse([string]$existingDatabase.Port, [ref]$parsedPort) -and
+            $parsedPort -ge 1 -and $parsedPort -le 65535) {
+            $existingPort = $parsedPort
+        }
+
+        $existingPassword = [string]$existingDatabase.Password
+        $securePassword = ConvertTo-SecureString $existingPassword -AsPlainText -Force
+        & $stopMySqlScript -RootPassword $securePassword -Port $existingPort
+    }
+
+    foreach ($existingPath in @($targetAppDir, $targetDatabaseDir)) {
+        if (Test-Path -LiteralPath $existingPath -PathType Container) {
+            Remove-Item -LiteralPath $existingPath -Recurse -Force -ErrorAction Stop
+        }
+    }
+}
+
 function Install-ApplicationFiles {
     param([string]$SourceAppDir, [string]$TargetAppDir, [string]$InstallRoot)
 
@@ -199,10 +233,10 @@ function Assert-HostAddress {
     }
 
     $addresses = if ($local.Count -eq 0) { "(none)" } else { ($local | ForEach-Object { $_.ToString() }) -join ", " }
-    throw "Host install stopped. '$Server' is not an address of this PC. Choose the address of the network used by the clients and confirm its router reservation. Current addresses: $addresses."
+    throw "Host install stopped. '$Server' does not resolve to an active network address on this PC. Choose a host computer name that client PCs can resolve. Current addresses: $addresses."
 }
 
-function Get-PrimaryNetworkReservationInfo {
+function Get-PrimaryNetworkInfo {
     $address = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object {
             $_.IPAddress -notlike '127.*' -and
@@ -342,25 +376,7 @@ function Download-File {
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallMode)) {
-    if ($NonInteractive) {
-        throw "InstallMode is required when running with -NonInteractive."
-    }
-    else {
-        Write-Host "Choose installation mode:"
-        Write-Host "1. Client only"
-        Write-Host "2. Host and client"
-        Write-Host "3. Single user"
-        do {
-            $selection = Read-Host "Enter 1, 2, or 3"
-        }
-        until ($selection -in @("1", "2", "3"))
-
-        $InstallMode = switch ($selection) {
-            "1" { "ClientOnly" }
-            "2" { "HostAndClient" }
-            default { "SingleUser" }
-        }
-    }
+    $InstallMode = "SingleUser"
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
@@ -378,7 +394,7 @@ if ($ConfigureStaticIp -or
     -not [string]::IsNullOrWhiteSpace($IPAddress) -or
     -not [string]::IsNullOrWhiteSpace($DefaultGateway) -or
     $DnsServers.Count -gt 0) {
-    throw "This installer no longer changes the PC network configuration. Create a DHCP reservation on the router for the host machine, then rerun the installer without static IP parameters."
+    throw "This installer does not configure static IP addresses. Configure network settings separately and rerun without static IP parameters."
 }
 
 $requiresAdminForInstallRoot = Test-PathUnderRoot -Path $InstallRoot -RootPath $env:ProgramFiles
@@ -401,51 +417,41 @@ if ($InstallMode -eq "ClientOnly" -and [string]::IsNullOrWhiteSpace($DatabaseSer
         throw "DatabaseServer is required for ClientOnly mode when running with -NonInteractive."
     }
     else {
-        $DatabaseServer = Read-RequiredValue -Prompt "Enter the database host name or IP address" -DefaultValue "192.168.1.110"
+        $DatabaseServer = Read-RequiredValue -Prompt "Enter the host computer name" -DefaultValue ""
     }
 }
 
 $plainDatabasePassword = Get-PlainText -Value $DatabasePassword
-$resolvedDatabaseServer = if ($InstallMode -eq "SingleUser") {
-    "localhost"
-}
-elseif ([string]::IsNullOrWhiteSpace($DatabaseServer)) {
-    "192.168.1.110"
-}
-else {
-    $DatabaseServer
+$resolvedDatabaseServer = switch ($InstallMode) {
+    "SingleUser" { "localhost" }
+    "HostAndClient" {
+        if ([string]::IsNullOrWhiteSpace($DatabaseServer)) { $env:COMPUTERNAME } else { $DatabaseServer }
+    }
+    default { $DatabaseServer }
 }
 
 if ($InstallMode -eq "HostAndClient") {
-    $reservationInfo = Get-PrimaryNetworkReservationInfo
-    if ($reservationInfo) {
-        Write-Host "Router DHCP reservation details for this host:"
-        Write-Host "  Adapter: $($reservationInfo.InterfaceAlias)"
-        Write-Host "  Current IPv4: $($reservationInfo.IPAddress)"
-        if (-not [string]::IsNullOrWhiteSpace($reservationInfo.MacAddress)) {
-            Write-Host "  MAC address: $($reservationInfo.MacAddress)"
+    $networkInfo = Get-PrimaryNetworkInfo
+    if ($networkInfo) {
+        Write-Host "Current host network details:"
+        Write-Host "  Adapter: $($networkInfo.InterfaceAlias)"
+        Write-Host "  Current IPv4: $($networkInfo.IPAddress)"
+        if (-not [string]::IsNullOrWhiteSpace($networkInfo.MacAddress)) {
+            Write-Host "  MAC address: $($networkInfo.MacAddress)"
         }
     }
 
     if ($NonInteractive) {
         if ([string]::IsNullOrWhiteSpace($resolvedDatabaseServer)) {
-            throw "Host installs require a client-facing host name or IP address when running with -NonInteractive."
-        }
-
-        if (-not $DhcpReservationConfirmed) {
-            throw "Host install stopped. Pass -DhcpReservationConfirmed after creating the router DHCP reservation."
+            throw "Host installs require a client-facing host name when running with -NonInteractive."
         }
     }
     else {
-        $resolvedDatabaseServer = Read-ValueWithDefault -Prompt "Host name or IP address for other client PCs to use" -DefaultValue $resolvedDatabaseServer
+        $resolvedDatabaseServer = Read-ValueWithDefault -Prompt "Host computer name for other client PCs to use" -DefaultValue $resolvedDatabaseServer
         if ([string]::IsNullOrWhiteSpace($resolvedDatabaseServer)) {
-            throw "Host installs require a client-facing host name or IP address."
+            throw "Host installs require a client-facing host computer name."
         }
 
-        $reservationConfirmed = Read-YesNo -Prompt "Have you already created a DHCP reservation on the router for this host so clients will always use $resolvedDatabaseServer" -DefaultValue $false
-        if (-not $reservationConfirmed) {
-            throw "Host install stopped. Create the DHCP reservation on the router first, then rerun the installer."
-        }
     }
 
     Write-Host "Checking that database host '$resolvedDatabaseServer' is an address of this PC..."
@@ -457,6 +463,24 @@ Ensure-Directory -Path $InstallRoot
 $targetAppDir = Join-Path $InstallRoot "Navlight.Registration.App"
 $targetDatabaseDir = Join-Path $InstallRoot "Database"
 $targetEntryListsDir = Join-Path $targetAppDir "EntryLists"
+
+if ((Test-Path -LiteralPath $targetAppDir -PathType Container) -or
+    (Test-Path -LiteralPath $targetDatabaseDir -PathType Container)) {
+    if ($NonInteractive) {
+        if (-not $OverwriteConfirmed) {
+            throw "An existing Navlight installation was found at '$InstallRoot'. Rerun with -OverwriteConfirmed only after confirming that its application files, database, and saved event data can be deleted."
+        }
+    }
+    elseif (-not (Read-YesNo -Prompt "An existing Navlight installation was found at '$InstallRoot'. Continuing permanently deletes its application files, database, and saved event data. Continue?" -DefaultValue $false)) {
+        throw "Installation cancelled. The existing installation was not changed."
+    }
+
+    if (-not $PSCmdlet.ShouldProcess($InstallRoot, "Delete existing Navlight application files and database")) {
+        return
+    }
+
+    Remove-ExistingInstallation -InstallRoot $InstallRoot -DatabasePort $DatabasePort
+}
 
 if ($PSCmdlet.ShouldProcess($InstallRoot, "Install Navlight files")) {
     Install-ApplicationFiles -SourceAppDir $sourceAppDir -TargetAppDir $targetAppDir -InstallRoot $InstallRoot
@@ -539,7 +563,7 @@ if ($InstallMode -in @("HostAndClient", "SingleUser")) {
 
 if ($InstallMode -eq "HostAndClient") {
     $powerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-    $hostScript = Join-Path $targetDatabaseDir "StartMultiUserHostServer.ps1"
+    $hostScript = Join-Path $targetDatabaseDir "ManageFirewall.ps1"
     $hostArgs = "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$hostScript`""
     Install-Shortcut -ShortcutPath (Join-Path $desktopPath "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator
     Install-Shortcut -ShortcutPath (Join-Path $startMenuFolder "Navlight Start Multi-User Host.lnk") -TargetPath $powerShellExe -WorkingDirectory $targetDatabaseDir -Arguments $hostArgs -RunAsAdministrator

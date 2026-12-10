@@ -27,6 +27,17 @@ internal static class MySqlAutoStarter
 
         if (!singleUserOnly && CanOpenDatabaseConnection(options))
         {
+            var existingDatabaseRoot = ResolveDatabaseRoot(AppContext.BaseDirectory);
+            var existingDataRoot = Path.Combine(existingDatabaseRoot, "data");
+            if (!CanOpenDatabaseConnection(options, existingDataRoot))
+            {
+                throw new InvalidOperationException(
+                    $"MySQL is reachable on {options.Server}:{options.Port}, but it is not using Navlight's local data folder '{existingDataRoot}'. " +
+                    "Stop the other database or verify the selected host before continuing.");
+            }
+
+            _startedMysqlRoot = Path.Combine(existingDatabaseRoot, "mysql");
+            _startedOptions = options;
             MySqlInteractionLogger.LogInfo($"Auto-start skipped: MySQL already reachable on {options.Server}:{options.Port}.");
             return;
         }
@@ -118,6 +129,99 @@ internal static class MySqlAutoStarter
         }
 
         MySqlInteractionLogger.LogInfo($"Auto-start success: MySQL is ready on {options.Server}:{options.Port}.");
+    }
+
+    internal static void StopLocalForConfigurationChange(DatabaseOptions options)
+    {
+        if (_startedMysqlRoot is not null)
+        {
+            StopIfStarted();
+            if (IsPortListening(options.Port))
+            {
+                throw new InvalidOperationException($"Navlight could not stop MySQL on port {options.Port}. Check navlight-mysql.log and the MySQL error log, then stop the database before changing modes.");
+            }
+            return;
+        }
+
+        if (!ShouldAttemptLocalStart(options.Server) || !IsPortListening(options.Port))
+        {
+            return;
+        }
+
+        var databaseRoot = ResolveDatabaseRoot(AppContext.BaseDirectory);
+        var dataRoot = Path.Combine(databaseRoot, "data");
+        if (!CanOpenDatabaseConnection(options, dataRoot))
+        {
+            var connectionError = GetConnectionError(options);
+            throw new InvalidOperationException(
+                $"Port {options.Port} is in use, but the running database could not be verified as Navlight's local database. It was not stopped. " +
+                $"Connection details: {connectionError?.ToString() ?? "No connection error was returned."}");
+        }
+
+        StopMySql(Path.Combine(databaseRoot, "mysql"), options);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (IsPortListening(options.Port) && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(250);
+        }
+        if (IsPortListening(options.Port))
+        {
+            throw new InvalidOperationException($"MySQL is still listening on port {options.Port} after the shutdown request.");
+        }
+    }
+
+    internal static void EnsureHostNetworkListening(DatabaseOptions options)
+    {
+        var listeners = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+            .Where(endpoint => endpoint.Port == options.Port && endpoint.Address.AddressFamily == AddressFamily.InterNetwork)
+            .ToArray();
+        if (!listeners.Any(endpoint => !IPAddress.IsLoopback(endpoint.Address)))
+        {
+            var listeningAddresses = listeners.Length == 0
+                ? "none"
+                : string.Join(", ", listeners.Select(endpoint => endpoint.Address.ToString()));
+            throw new InvalidOperationException(
+                $"MySQL is not listening on a network interface for host mode. Port {options.Port} listeners: {listeningAddresses}. " +
+                "Check the MySQL startup arguments and error log.");
+        }
+    }
+
+    internal static void EnsurePersistentRemoteRootAccount(DatabaseOptions options)
+    {
+        var localOptions = options.WithServer("127.0.0.1");
+        using var connection = new MySqlConnection(localOptions.ToConnectionString());
+        connection.Open();
+
+        using var checkCommand = new MySqlCommand(
+            "SELECT COUNT(*) FROM mysql.user WHERE User = 'root' AND Host = '%'",
+            connection);
+        var accountExists = Convert.ToInt32(checkCommand.ExecuteScalar()) > 0;
+        var escapedPassword = options.Password.Replace("'", "''", StringComparison.Ordinal);
+        var commands = BuildRemoteRootAccountCommands(escapedPassword, accountExists);
+        foreach (var sql in commands)
+        {
+            using var command = new MySqlCommand(sql, connection);
+            command.ExecuteNonQuery();
+        }
+
+        MySqlInteractionLogger.LogInfo(
+            accountExists
+                ? "Persistent remote root account verified and granted database access."
+                : "Persistent remote root account created and granted database access.");
+    }
+
+    internal static IReadOnlyList<string> BuildRemoteRootAccountCommands(string escapedPassword, bool accountExists)
+    {
+        var commands = new List<string>
+        {
+            "SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_BACKSLASH_ESCAPES')"
+        };
+        if (!accountExists)
+        {
+            commands.Add($"CREATE USER 'root'@'%' IDENTIFIED BY '{escapedPassword}'");
+        }
+        commands.Add("GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION");
+        return commands;
     }
 
     internal static ProcessStartInfo CreateStartInfo(
@@ -365,7 +469,7 @@ internal static class MySqlAutoStarter
         }
     }
 
-    private static string? ResolveDatabaseRoot(string appRoot)
+    private static string ResolveDatabaseRoot(string appRoot)
     {
         var fullAppRoot = Path.GetFullPath(appRoot);
         var parent = Directory.GetParent(fullAppRoot)?.FullName;

@@ -52,7 +52,7 @@ $adapter = Get-NetAdapter -InterfaceIndex $configuration.InterfaceIndex -ErrorAc
 
 $gateway = if ($configuration.IPv4DefaultGateway) { $configuration.IPv4DefaultGateway.NextHop } else { "" }
 
-Write-Host "Use these details for the router DHCP reservation:"
+Write-Host "Current host network details (optional for a DHCP reservation):"
 Write-Host "Adapter: $($configuration.InterfaceAlias)"
 Write-Host "IPv4 Address: $($configuration.IPv4Address.IPAddress)"
 if (-not [string]::IsNullOrWhiteSpace($gateway)) {

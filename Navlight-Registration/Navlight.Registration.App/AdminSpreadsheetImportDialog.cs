@@ -312,9 +312,17 @@ public sealed class AdminSpreadsheetImportDialog : Form
     private void BrowseButton_Click(object? sender, EventArgs e)
     {
         var fileType = _fileTypeComboBox.SelectedIndex;
+        var entryFolder = NavlightConfiguration.Load().EntryFolder;
+        if (!Directory.Exists(entryFolder))
+        {
+            SetStatus($"Configured Entry Folder does not exist: {entryFolder}", true);
+            return;
+        }
+
         using var dialog = new OpenFileDialog
         {
-            InitialDirectory = AppContext.BaseDirectory,
+            InitialDirectory = entryFolder,
+            RestoreDirectory = true,
             Filter = fileType != 0
                 ? "CSV files (*.csv)|*.csv|All Files (*.*)|*.*"
                 : "Excel Workbook (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|All Files (*.*)|*.*",

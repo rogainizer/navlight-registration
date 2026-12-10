@@ -152,7 +152,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "Diagnose-NavlightClient.ps1") -Dest
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\setup-mysql.ps1") -Destination (Join-Path $databaseTargetDir "setup-mysql.ps1")
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\start-mysql.ps1") -Destination (Join-Path $databaseTargetDir "start-mysql.ps1")
 Copy-Item -LiteralPath (Join-Path $hostRoot "Database\stop-mysql.ps1") -Destination (Join-Path $databaseTargetDir "stop-mysql.ps1")
-Copy-Item -LiteralPath (Join-Path $hostRoot "Database\StartMultiUserHostServer.ps1") -Destination (Join-Path $databaseTargetDir "StartMultiUserHostServer.ps1")
+Copy-Item -LiteralPath (Join-Path $hostRoot "Database\ManageFirewall.ps1") -Destination (Join-Path $databaseTargetDir "ManageFirewall.ps1")
 Copy-Item -LiteralPath (Join-Path $registrationRoot "database\schema.sql") -Destination (Join-Path $databaseTargetDir "schema.sql")
 Copy-Item -LiteralPath (Join-Path $registrationRoot "database\test-data.sql") -Destination (Join-Path $databaseTargetDir "test-data.sql")
 Copy-Item -LiteralPath (Join-Path $registrationRoot "Navlight.Registration.App\EntryLists\Entries.xlsx") -Destination (Join-Path $samplesTargetDir "Entries.xlsx")
@@ -174,14 +174,14 @@ Files:
 - navreg-installer.exe : native Windows installer with standard dialogs (no PowerShell required at runtime)
 - install-navlight-gui.ps1 : GUI installer using standard Windows dialogs
 - install-navlight.ps1 : installs ClientOnly, HostAndClient, or SingleUser roles
-- get-dhcp-reservation-info.ps1 : shows the host PC IPv4 and MAC address for router DHCP reservation setup
+- get-dhcp-reservation-info.ps1 : shows host network details (a DHCP reservation is optional when hostname resolution is reliable)
 - Download-LatestInstall.ps1 : downloads the latest Windows installer EXE from GitHub
 - payload\Navlight.Registration.App : published desktop app
 - payload\Navlight.Registration.App\Entries.xlsx : sample spreadsheet installed with the app in every mode
 - payload\Navlight.Registration.App\EntryLists\entero.csv : sample Entero import file installed with the app in every mode
 - payload\Navlight.Registration.App\Diagnose-NavlightClient.ps1 : diagnose client database connectivity
 - payload\Database : MySQL setup/start/stop scripts and schema files
-- payload\Database\StartMultiUserHostServer.ps1 : run an installed host for clients on a trusted LAN
+- payload\Database\ManageFirewall.ps1 : manage the temporary host firewall rule
 - payload\Samples\Entries.xlsx : extra sample spreadsheet installed in EntryLists for HostAndClient and SingleUser
 - Utilities\Find-NavlightReaderPort.ps1 : scans COM ports to find the NavLight reader
 - Utilities\Read-NavlightTagId.ps1 : reads the current NavLight tag contents
@@ -192,14 +192,17 @@ If you do not pass -InstallRoot, the installer will prompt for the install folde
 
 The installer does not require elevation unless you choose a protected install folder.
 
+The app's startup Configuration option selects Single User, Host, or Client after installation. Host mode uses this computer name; Client mode prompts for the host computer name. A DHCP reservation is optional when local hostname resolution updates reliably.
+Host mode opens a temporary firewall rule for clients on 192.168.1.0/24; Navlight starts and stops MySQL, and its remote root account persists.
+
 Examples:
 navreg-installer.exe
 powershell -ExecutionPolicy Bypass -File .\install-navlight-gui.ps1
-powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode ClientOnly -DatabaseServer 192.168.1.110
+powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode ClientOnly
 powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode HostAndClient
 powershell -ExecutionPolicy Bypass -File .\install-navlight.ps1 -InstallMode SingleUser
 
-HostAndClient and ClientOnly installs default the database host to 192.168.1.110. Change it if the host uses another address or hostname. Host installs require confirmation of the router DHCP reservation.
+HostAndClient installs default to this computer's name. ClientOnly installs prompt for the host computer name. Host installs verify that the host name resolves to this PC; no DHCP reservation confirmation is required.
 SingleUser installs configure the app to use localhost and do not require any router setup.
 "@ | Set-Content -Path $readmePath -Encoding ASCII
 

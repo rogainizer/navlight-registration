@@ -1,41 +1,30 @@
 $guiScript = Join-Path (Split-Path -Parent $PSScriptRoot) "install-navlight-gui.ps1"
-$ast = [System.Management.Automation.Language.Parser]::ParseFile($guiScript, [ref]$null, [ref]$null)
-$updateUi = $ast.Find({
-    param($node)
-    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Update-UiForMode"
-}, $true).Extent.Text
+$guiSource = Get-Content -LiteralPath $guiScript -Raw
+$coreScript = Join-Path (Split-Path -Parent $PSScriptRoot) "install-navlight.ps1"
+$coreAst = [System.Management.Automation.Language.Parser]::ParseFile($coreScript, [ref]$null, [ref]$null)
+$installModeParameter = $coreAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq "InstallMode" }
+$nativeInstaller = Join-Path (Split-Path -Parent $PSScriptRoot) "Navlight-Installer\Navlight.Installer\Program.cs"
+$nativeSource = Get-Content -LiteralPath $nativeInstaller -Raw
 
-Describe "Installer mode selection" {
-    It "restores the network default after SingleUser and keeps a custom address between network modes" {
-        $cmbMode = [pscustomobject]@{ SelectedItem = "SingleUser" }
-        $txtDbHost = [pscustomobject]@{ Text = "192.168.1.110"; Enabled = $true }
-        $grpHost = [pscustomobject]@{ Visible = $false }
-        $grpMySql = [pscustomobject]@{ Visible = $false }
-        $chkDownloadMySql = [pscustomobject]@{ Checked = $true }
-        $lblMySqlZip = [pscustomobject]@{ Enabled = $false }
-        $txtMySqlZip = [pscustomobject]@{ Enabled = $false }
-        $btnBrowseMySqlZip = [pscustomobject]@{ Enabled = $false }
-        Invoke-Expression $updateUi
+Describe "Single-user installer GUI" {
+    It "shows only the install folder setting" {
+        $guiSource | Should Match 'Text = "Install folder"'
+        $guiSource | Should Not Match '\$cmbMode|\$txtDbHost|\$numDbPort|\$txtDbName|\$txtDbUser|\$chkDownloadMySql|\$txtMySqlZip|\$txtDbPassword|Database password'
+        $guiSource | Should Match 'DatabasePassword\s+=\s+\(ConvertTo-SecureString "root"'
+        $nativeSource | Should Not Match '_databasePasswordText|Database password'
+        $nativeSource | Should Match 'DatabasePassword = "root"'
+    }
 
-        Update-UiForMode
-        $txtDbHost.Text | Should Be "localhost"
-        $txtDbHost.Enabled | Should Be $false
+    It "always configures SingleUser and confirms before overwriting an installation" {
+        $guiSource | Should Match 'InstallMode\s+=\s+"SingleUser"'
+        $guiSource | Should Match 'OverwriteConfirmed\s+=\s+\$overwriteConfirmed'
+        $guiSource | Should Match 'DialogResult\]::Yes'
+        $guiSource | Should Match 'permanently deletes its application files, database, and saved event data'
+    }
 
-        $cmbMode.SelectedItem = "ClientOnly"
-        Update-UiForMode
-        $txtDbHost.Text | Should Be "192.168.1.110"
-        $txtDbHost.Enabled | Should Be $true
-
-        $cmbMode.SelectedItem = "SingleUser"
-        Update-UiForMode
-        $cmbMode.SelectedItem = "HostAndClient"
-        Update-UiForMode
-        $txtDbHost.Text | Should Be "192.168.1.110"
-        $txtDbHost.Enabled | Should Be $true
-
-        $txtDbHost.Text = "192.168.1.109"
-        $cmbMode.SelectedItem = "ClientOnly"
-        Update-UiForMode
-        $txtDbHost.Text | Should Be "192.168.1.109"
+    It "defaults the command-line installer to SingleUser without prompting for a mode" {
+        $installModeParameter.DefaultValue.Extent.Text | Should Be '"SingleUser"'
+        $coreSource = Get-Content -LiteralPath $coreScript -Raw
+        $coreSource | Should Not Match 'Choose installation mode'
     }
 }

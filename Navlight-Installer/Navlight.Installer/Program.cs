@@ -137,21 +137,12 @@ internal sealed class InstallOptions
     public required string DatabaseName { get; init; }
     public required string DatabaseUser { get; init; }
     public required string DatabasePassword { get; init; }
-    public bool DhcpReservationConfirmed { get; init; }
 }
 
 internal sealed class InstallerForm : Form
 {
-    private readonly ComboBox _modeCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox _installRootText = new();
     private readonly Button _browseInstallRootButton = new() { Text = "Browse..." };
-    private readonly TextBox _databaseServerText = new() { Text = InstallerEngine.DefaultDatabaseServer };
-    private readonly NumericUpDown _databasePortUpDown = new() { Minimum = 1, Maximum = 65535, Value = 3306 };
-    private readonly TextBox _databaseNameText = new() { Text = "navlight-registration" };
-    private readonly TextBox _databaseUserText = new() { Text = "root" };
-    private readonly TextBox _databasePasswordText = new() { Text = "root", UseSystemPasswordChar = true };
-    private readonly GroupBox _hostGroup = new() { Text = "Host install confirmation" };
-    private readonly CheckBox _dhcpReservationCheck = new() { Text = "I have already created the router DHCP reservation for this host", AutoSize = true };
     private readonly Label _statusLabel = new() { AutoSize = false };
     private readonly Button _installButton = new() { Text = "Install" };
     private readonly Button _cancelButton = new() { Text = "Cancel" };
@@ -160,14 +151,10 @@ internal sealed class InstallerForm : Form
     {
         Text = "Navlight Installer";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(720, 560);
+        ClientSize = new Size(720, 200);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-
-        _modeCombo.Items.AddRange([InstallMode.ClientOnly, InstallMode.HostAndClient, InstallMode.SingleUser]);
-        _modeCombo.SelectedItem = InstallMode.SingleUser;
-        _modeCombo.SelectedIndexChanged += (_, _) => UpdateUiForMode();
 
         _installRootText.Text = defaultInstallRoot;
         _browseInstallRootButton.Click += OnBrowseInstallRoot;
@@ -176,61 +163,27 @@ internal sealed class InstallerForm : Form
         _cancelButton.Click += (_, _) => Close();
 
         BuildLayout();
-        UpdateUiForMode();
     }
 
     private void BuildLayout()
     {
         var y = 16;
-        Controls.Add(MakeLabel("Install mode", 16, y));
-        _modeCombo.SetBounds(180, y - 3, 220, 24);
-        Controls.Add(_modeCombo);
+        var description = MakeLabel("Single-user install: Navlight and its local database will be installed on this PC.", 16, y);
+        description.MaximumSize = new Size(684, 0);
+        Controls.Add(description);
 
-        y += 38;
+        y += 42;
         Controls.Add(MakeLabel("Install folder", 16, y));
         _installRootText.SetBounds(180, y - 3, 440, 24);
         Controls.Add(_installRootText);
         _browseInstallRootButton.SetBounds(628, y - 4, 72, 26);
         Controls.Add(_browseInstallRootButton);
 
-        y += 38;
-        Controls.Add(MakeLabel("Database host", 16, y));
-        _databaseServerText.SetBounds(180, y - 3, 220, 24);
-        Controls.Add(_databaseServerText);
-
-        y += 38;
-        Controls.Add(MakeLabel("Database port", 16, y));
-        _databasePortUpDown.SetBounds(180, y - 3, 120, 24);
-        Controls.Add(_databasePortUpDown);
-
-        y += 38;
-        Controls.Add(MakeLabel("Database name", 16, y));
-        _databaseNameText.SetBounds(180, y - 3, 220, 24);
-        Controls.Add(_databaseNameText);
-
-        y += 38;
-        Controls.Add(MakeLabel("Database user", 16, y));
-        _databaseUserText.SetBounds(180, y - 3, 220, 24);
-        Controls.Add(_databaseUserText);
-
-        y += 38;
-        Controls.Add(MakeLabel("Database password", 16, y));
-        _databasePasswordText.SetBounds(180, y - 3, 220, 24);
-        Controls.Add(_databasePasswordText);
-
-        y += 44;
-        _hostGroup.SetBounds(16, y, 684, 62);
-        _dhcpReservationCheck.Location = new Point(12, 26);
-        _hostGroup.Controls.Add(_dhcpReservationCheck);
-        Controls.Add(_hostGroup);
-
-        y += 74;
-
-        _statusLabel.SetBounds(16, 516, 500, 20);
+        _statusLabel.SetBounds(16, 122, 500, 20);
         Controls.Add(_statusLabel);
 
-        _installButton.SetBounds(538, 512, 78, 30);
-        _cancelButton.SetBounds(622, 512, 78, 30);
+        _installButton.SetBounds(538, 152, 78, 30);
+        _cancelButton.SetBounds(622, 152, 78, 30);
         Controls.Add(_installButton);
         Controls.Add(_cancelButton);
     }
@@ -243,36 +196,6 @@ internal sealed class InstallerForm : Form
             AutoSize = true,
             Location = new Point(x, y)
         };
-    }
-
-    private void UpdateUiForMode()
-    {
-        var mode = GetSelectedMode();
-        var isClientOnly = mode == InstallMode.ClientOnly;
-        var isHostAndClient = mode == InstallMode.HostAndClient;
-        var isSingleUser = mode == InstallMode.SingleUser;
-
-        _hostGroup.Visible = isHostAndClient;
-
-        if (isSingleUser)
-        {
-            _databaseServerText.Text = "localhost";
-            _databaseServerText.Enabled = false;
-        }
-        else
-        {
-            if (!_databaseServerText.Enabled && string.Equals(_databaseServerText.Text, "localhost", StringComparison.OrdinalIgnoreCase))
-            {
-                _databaseServerText.Text = InstallerEngine.DefaultDatabaseServer;
-            }
-
-            _databaseServerText.Enabled = true;
-        }
-    }
-
-    private InstallMode GetSelectedMode()
-    {
-        return _modeCombo.SelectedItem is InstallMode mode ? mode : InstallMode.ClientOnly;
     }
 
     private void OnBrowseInstallRoot(object? sender, EventArgs e)
@@ -292,19 +215,12 @@ internal sealed class InstallerForm : Form
             var options = BuildOptionsOrThrow();
             var progress = new Progress<string>(message => _statusLabel.Text = message);
 
-            if (options.Mode == InstallMode.HostAndClient)
-            {
-                SetBusy(true, "Checking the host address...");
-                await Task.Run(() => InstallerEngine.ValidateHostAddress(options.DatabaseServer));
-            }
-
             if (InstallerEngine.HasExistingInstallation(options.InstallRoot))
             {
                 var confirmResult = MessageBox.Show(
                     this,
                     $"An existing Navlight installation was found in '{options.InstallRoot}'." + Environment.NewLine + Environment.NewLine +
-                    "This will stop the existing database (if running) and delete the existing application and database files in that folder. Entries.xlsx in the app folder will be preserved. Uninstall now?" + Environment.NewLine + Environment.NewLine +
-                    "Run the installer again afterward to install fresh.",
+                    "Continuing will stop the existing database (if running) and permanently delete the application files, database, and saved event data in that folder before installing the new version. This cannot be undone. Continue?",
                     "Existing Installation Found",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
@@ -315,12 +231,8 @@ internal sealed class InstallerForm : Form
                     return;
                 }
 
-                SetBusy(true, "Uninstalling existing installation...");
+                SetBusy(true, "Removing existing installation...");
                 await Task.Run(() => InstallerEngine.Uninstall(options.InstallRoot, options.DatabasePort, progress));
-
-                MessageBox.Show(this, "The existing Navlight installation was removed. Run the installer again to install fresh.", "Uninstall Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                Close();
-                return;
             }
 
             SetBusy(true, "Installing, please wait...");
@@ -345,49 +257,22 @@ internal sealed class InstallerForm : Form
 
     private InstallOptions BuildOptionsOrThrow()
     {
-        var mode = GetSelectedMode();
         var installRoot = _installRootText.Text.Trim();
-        var databaseServer = _databaseServerText.Text.Trim();
-        var databaseName = _databaseNameText.Text.Trim();
-        var databaseUser = _databaseUserText.Text.Trim();
-        var databasePassword = _databasePasswordText.Text;
 
         if (string.IsNullOrWhiteSpace(installRoot))
         {
             throw new InvalidOperationException("Please choose an install folder.");
         }
 
-        if (mode != InstallMode.SingleUser && string.IsNullOrWhiteSpace(databaseServer))
-        {
-            throw new InvalidOperationException("Please enter the database host name or IP address.");
-        }
-
-        if (string.IsNullOrWhiteSpace(databaseName))
-        {
-            throw new InvalidOperationException("Please enter the database name.");
-        }
-
-        if (string.IsNullOrWhiteSpace(databaseUser))
-        {
-            throw new InvalidOperationException("Please enter the database user.");
-        }
-
-        if (mode == InstallMode.HostAndClient && !_dhcpReservationCheck.Checked)
-        {
-            throw new InvalidOperationException("Host installs require confirmation that the router DHCP reservation has already been created.");
-        }
-
-
         return new InstallOptions
         {
-            Mode = mode,
+            Mode = InstallMode.SingleUser,
             InstallRoot = installRoot,
-            DatabaseServer = databaseServer,
-            DatabasePort = Decimal.ToInt32(_databasePortUpDown.Value),
-            DatabaseName = databaseName,
-            DatabaseUser = databaseUser,
-            DatabasePassword = databasePassword,
-            DhcpReservationConfirmed = _dhcpReservationCheck.Checked
+            DatabaseServer = "localhost",
+            DatabasePort = 3306,
+            DatabaseName = "navlight-registration",
+            DatabaseUser = "root",
+            DatabasePassword = "root"
         };
     }
 
@@ -402,8 +287,6 @@ internal sealed class InstallerForm : Form
 
 internal static class InstallerEngine
 {
-    internal const string DefaultDatabaseServer = "192.168.1.110";
-
     public static bool HasExistingInstallation(string installRoot)
     {
         if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(Path.GetFullPath(installRoot)))
@@ -443,7 +326,7 @@ internal static class InstallerEngine
         progress?.Report("Removing the existing installation...");
         if (Directory.Exists(targetAppDir))
         {
-            ReplaceApplicationFiles(null, targetAppDir, fullInstallRoot);
+            Directory.Delete(targetAppDir, true);
         }
 
         if (Directory.Exists(targetDatabaseDir))
@@ -475,23 +358,25 @@ internal static class InstallerEngine
         var resolvedDatabaseServer = options.Mode switch
         {
             InstallMode.SingleUser => "localhost",
-            _ => string.IsNullOrWhiteSpace(options.DatabaseServer) ? DefaultDatabaseServer : options.DatabaseServer
+            InstallMode.HostAndClient => string.IsNullOrWhiteSpace(options.DatabaseServer)
+                ? Environment.MachineName
+                : options.DatabaseServer,
+            _ => options.DatabaseServer
         };
 
         if (options.Mode == InstallMode.HostAndClient)
         {
             if (string.IsNullOrWhiteSpace(resolvedDatabaseServer))
             {
-                throw new InvalidOperationException("Host installs require a client-facing host name or IP address.");
-            }
-
-            if (!options.DhcpReservationConfirmed)
-            {
-                throw new InvalidOperationException("Host install stopped. Create the DHCP reservation on the router first.");
+                throw new InvalidOperationException("Host installs require a client-facing host computer name.");
             }
 
             progress.Report($"Checking database host '{resolvedDatabaseServer}'...");
             ValidateHostAddress(resolvedDatabaseServer);
+        }
+        else if (options.Mode == InstallMode.ClientOnly && string.IsNullOrWhiteSpace(resolvedDatabaseServer))
+        {
+            throw new InvalidOperationException("Client installs require the host computer name in the database settings.");
         }
 
         Directory.CreateDirectory(installRoot);
@@ -571,7 +456,7 @@ internal static class InstallerEngine
         if (options.Mode == InstallMode.HostAndClient)
         {
             var powerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var hostScript = Path.Combine(targetDatabaseDir, "StartMultiUserHostServer.ps1");
+            var hostScript = Path.Combine(targetDatabaseDir, "ManageFirewall.ps1");
             var hostArgs = $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{hostScript}\"";
             CreateShortcut(Path.Combine(desktopPath, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
             CreateShortcut(Path.Combine(startMenuFolder, "Navlight Start Multi-User Host.lnk"), powerShell, targetDatabaseDir, hostArgs, runAsAdministrator: true);
@@ -623,7 +508,7 @@ internal static class InstallerEngine
         {
             var addresses = local.Length == 0 ? "(none)" : string.Join(", ", local.Select(address => address.ToString()));
             throw new InvalidOperationException(
-                $"Host install stopped. '{host}' is not an address of this PC. Choose the address of the network used by the clients and confirm its router reservation. Current addresses: {addresses}.");
+                $"Host install stopped. '{host}' does not resolve to an active network address on this PC. Choose a host name that resolves to this PC and is resolvable by client computers. Current addresses: {addresses}.");
         }
     }
 
