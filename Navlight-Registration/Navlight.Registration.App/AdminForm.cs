@@ -724,11 +724,12 @@ public sealed class AdminForm : Form
         {
             InitialDirectory = Directory.Exists(navlightFolder) ? navlightFolder : AppContext.BaseDirectory,
             Filter = "Tab-separated file (*.tsv)|*.tsv|Text file (*.txt)|*.txt|All Files (*.*)|*.*",
+            FilterIndex = 2,
             Title = "Save test export file",
             FileName = "TagNums.txt",
             OverwritePrompt = true,
             AddExtension = true,
-            DefaultExt = "tsv"
+            DefaultExt = "txt"
         };
 
         if (dialog.ShowDialog(this) != DialogResult.OK)

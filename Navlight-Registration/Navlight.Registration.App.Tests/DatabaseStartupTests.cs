@@ -18,7 +18,8 @@ public sealed class DatabaseStartupTests
     [InlineData("SingleUser", "::1", "127.0.0.1")]
     [InlineData("", "localhost", "127.0.0.1")]
     [InlineData("ClientOnly", "localhost", "localhost")]
-    [InlineData("HostAndClient", "localhost", "localhost")]
+    [InlineData("HostAndClient", "localhost", "127.0.0.1")]
+    [InlineData("HostAndClient", "other-host", "other-host")]
     [InlineData("SingleUser", "other-host", "other-host")]
     public void ConnectionStringMatchesSingleUserIpv4Listener(string mode, string server, string expectedServer)
     {

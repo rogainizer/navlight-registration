@@ -12,6 +12,7 @@ internal static class MySqlAutoStarter
     private static string? _startedMysqlRoot;
     private static DatabaseOptions? _startedOptions;
     private static Process? _singleUserProcess;
+    private static Process? _hostProcess;
     private static readonly object SyncRoot = new();
 
     public static void EnsureStartedIfNeeded(DatabaseOptions options, bool singleUserOnly = false)
@@ -140,7 +141,7 @@ internal static class MySqlAutoStarter
             }
             else
             {
-                process.Dispose();
+                _hostProcess = process;
             }
         }
         catch (Exception startupError)
@@ -317,9 +318,11 @@ internal static class MySqlAutoStarter
         var mysqlRoot = _startedMysqlRoot;
         var options = _startedOptions;
         var singleUserProcess = _singleUserProcess;
+        var hostProcess = _hostProcess;
         _startedMysqlRoot = null;
         _startedOptions = null;
         _singleUserProcess = null;
+        _hostProcess = null;
 
         if (singleUserProcess is not null)
         {
@@ -336,6 +339,28 @@ internal static class MySqlAutoStarter
                     return;
                 }
                 StopMySql(mysqlRoot, options);
+                if (!singleUserProcess.WaitForExit(10000))
+                {
+                    throw new InvalidOperationException("The single-user MySQL process did not exit after the shutdown request.");
+                }
+            }
+            return;
+        }
+
+        if (hostProcess is not null)
+        {
+            using (hostProcess)
+            {
+                if (hostProcess.HasExited)
+                {
+                    MySqlInteractionLogger.LogInfo("Host MySQL has already exited.");
+                    return;
+                }
+                StopMySql(mysqlRoot, options);
+                if (!hostProcess.WaitForExit(10000))
+                {
+                    throw new InvalidOperationException("The host MySQL process did not exit after the shutdown request.");
+                }
             }
             return;
         }
@@ -397,37 +422,7 @@ internal static class MySqlAutoStarter
         }
     }
 
-    internal static bool ShouldAttemptLocalStart(string server)
-    {
-        if (string.IsNullOrWhiteSpace(server))
-        {
-            return false;
-        }
-
-        var normalized = server.Trim();
-        if (string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(normalized, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(normalized, "::1", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var machineName = Environment.MachineName;
-        if (string.Equals(normalized, machineName, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var hostName = Dns.GetHostName();
-        if (string.Equals(normalized, hostName, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var shortHostName = hostName.Split('.').FirstOrDefault();
-        return !string.IsNullOrWhiteSpace(shortHostName) &&
-               string.Equals(normalized, shortHostName, StringComparison.OrdinalIgnoreCase);
-    }
+    internal static bool ShouldAttemptLocalStart(string server) => DatabaseOptions.IsLocalServer(server);
 
     private static bool WaitForPort(int port, TimeSpan timeout)
     {
@@ -469,7 +464,7 @@ internal static class MySqlAutoStarter
     {
         try
         {
-            var builder = new MySqlConnectionStringBuilder(options.ToConnectionString()) { ConnectionTimeout = 2 };
+            var builder = new MySqlConnectionStringBuilder(options.ToConnectionString()) { ConnectionTimeout = 2, Pooling = false };
             using var connection = new MySqlConnection(builder.ConnectionString);
             connection.Open();
             return null;
@@ -486,7 +481,8 @@ internal static class MySqlAutoStarter
         {
             var builder = new MySqlConnectionStringBuilder(options.ToConnectionString())
             {
-                ConnectionTimeout = 2
+                ConnectionTimeout = 2,
+                Pooling = false
             };
 
             using var connection = new MySqlConnection(builder.ConnectionString);

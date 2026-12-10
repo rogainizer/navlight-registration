@@ -82,6 +82,7 @@ The installer will:
 - create shortcuts for the app, MySQL start/stop scripts, and **Manage Firewall**
 
 After installing, open Navlight and select **Configuration** from the startup menu. Set the database mode to **Host** on the PC that holds the database, or **Client** on each additional PC. Client mode uses the host computer name you enter. Select **Update** to apply the mode and restart or connect to the database.
+The host app connects to its own database through IPv4 loopback; clients continue to use the host computer name.
 The Configuration dialog also displays the installed app version.
 
 For older installations without an `InstallationMode` setting, the app defaults to Single User. Select the correct mode from the startup **Configuration** option after updating the app. Do not overwrite an existing installation unless you have backed up its database and event data; confirming an overwrite permanently removes them.

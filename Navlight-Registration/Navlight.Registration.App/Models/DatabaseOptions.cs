@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using MySqlConnector;
 
@@ -26,12 +27,40 @@ public sealed class DatabaseOptions
         InstallationMode = InstallationMode
     };
 
+    internal static bool IsLocalServer(string server)
+    {
+        if (string.IsNullOrWhiteSpace(server))
+        {
+            return false;
+        }
+
+        var normalized = server.Trim();
+        if (string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, "::1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var hostName = Dns.GetHostName();
+        if (string.Equals(normalized, hostName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var shortHostName = hostName.Split('.').FirstOrDefault();
+        return !string.IsNullOrWhiteSpace(shortHostName) &&
+               string.Equals(normalized, shortHostName, StringComparison.OrdinalIgnoreCase);
+    }
+
     public string ToConnectionString()
     {
         var builder = new MySqlConnectionStringBuilder
         {
-            Server = IsSingleUserInstallation &&
-                (string.Equals(Server, "localhost", StringComparison.OrdinalIgnoreCase) || Server == "::1")
+            Server = (IsSingleUserInstallation &&
+                (string.Equals(Server, "localhost", StringComparison.OrdinalIgnoreCase) || Server == "::1")) ||
+                (IsHostInstallation && IsLocalServer(Server))
                 ? "127.0.0.1"
                 : Server,
             Port = (uint)Port,
