@@ -210,6 +210,7 @@ public sealed class AdminSpreadsheetImportDialogTests
                 var root = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
                 var fileLayout = Assert.IsType<TableLayoutPanel>(root.GetControlFromPosition(0, 1));
                 var fileType = Assert.IsType<ComboBox>(fileLayout.GetControlFromPosition(1, 2));
+                var append = Assert.IsType<CheckBox>(fileLayout.GetControlFromPosition(1, 6));
                 var filePath = Assert.IsType<TextBox>(fileLayout.GetControlFromPosition(1, 3));
                 var browse = Assert.IsType<Button>(fileLayout.GetControlFromPosition(2, 3));
                 var instructions = Assert.IsType<Label>(fileLayout.GetControlFromPosition(0, 5));
@@ -217,6 +218,8 @@ public sealed class AdminSpreadsheetImportDialogTests
                 var footer = Assert.IsType<FlowLayoutPanel>(root.GetControlFromPosition(0, 3));
 
                 Assert.Equal("Spreadsheet", fileType.SelectedItem);
+                Assert.False(append.Checked);
+                Assert.Contains("Add entries", append.Text);
                 filePath.Text = "old.xlsx";
 
                 foreach (var index in new[] { 0, 1, 2 })

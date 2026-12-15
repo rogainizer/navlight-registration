@@ -12,6 +12,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
     private readonly DateTimePicker _eventDatePicker;
     private readonly ComboBox _fileTypeComboBox;
     private readonly CheckBox _hasHeaderCheckBox;
+    private readonly CheckBox _appendCheckBox;
     private readonly TextBox _filePathTextBox;
     private readonly Button _browseButton;
     private readonly Button _importButton;
@@ -61,12 +62,13 @@ public sealed class AdminSpreadsheetImportDialog : Form
             Dock = DockStyle.Fill,
             AutoSize = true,
             ColumnCount = 3,
-            RowCount = 6,
+            RowCount = 7,
             Margin = new Padding(0, 0, 0, 12)
         };
         fileLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         fileLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         fileLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        fileLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         fileLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         fileLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         fileLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -163,6 +165,13 @@ public sealed class AdminSpreadsheetImportDialog : Form
             Margin = new Padding(0, 8, 0, 0)
         };
 
+        _appendCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Text = "Add entries (renumber duplicate team numbers)",
+            Margin = new Padding(0, 8, 0, 0)
+        };
+
         fileLayout.Controls.Add(eventNameLabel, 0, 0);
         fileLayout.Controls.Add(_eventNameTextBox, 1, 0);
         fileLayout.SetColumnSpan(_eventNameTextBox, 2);
@@ -178,6 +187,8 @@ public sealed class AdminSpreadsheetImportDialog : Form
         fileLayout.SetColumnSpan(_hasHeaderCheckBox, 2);
         fileLayout.Controls.Add(_instructionsLabel, 0, 5);
         fileLayout.SetColumnSpan(_instructionsLabel, 3);
+        fileLayout.Controls.Add(_appendCheckBox, 1, 6);
+        fileLayout.SetColumnSpan(_appendCheckBox, 2);
 
         var summaryPanel = new Panel
         {
@@ -397,6 +408,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
             var createdCount = 0;
             var updatedCount = 0;
             var competitorCount = 0;
+            var teamsToAppend = new List<TeamRegistration>();
 
             foreach (var importedTeam in importedTeams)
             {
@@ -412,7 +424,9 @@ public sealed class AdminSpreadsheetImportDialog : Form
                     courseLookup[importedTeam.CourseName] = courseId;
                 }
 
-                var existingTeamId = await _repository.GetTeamIdByNumberAsync(eventId, importedTeam.TeamNumber);
+                var existingTeamId = _appendCheckBox.Checked
+                    ? null
+                    : await _repository.GetTeamIdByNumberAsync(eventId, importedTeam.TeamNumber);
                 var registration = existingTeamId.HasValue
                     ? await _repository.GetTeamRegistrationWithTagsAsync(existingTeamId.Value)
                     : new TeamRegistration
@@ -430,7 +444,14 @@ public sealed class AdminSpreadsheetImportDialog : Form
                     .Select(name => new CompetitorRecord { Name = name })
                     .ToList();
 
-                await _repository.SaveAdminTeamAsync(registration);
+                if (_appendCheckBox.Checked)
+                {
+                    teamsToAppend.Add(registration);
+                }
+                else
+                {
+                    await _repository.SaveAdminTeamAsync(registration);
+                }
 
                 competitorCount += registration.Competitors.Count;
                 if (existingTeamId.HasValue)
@@ -443,7 +464,9 @@ public sealed class AdminSpreadsheetImportDialog : Form
                 }
             }
 
-            _summaryLabel.Text = $"Loaded {importedTeams.Count} team(s) into '{eventName}' on {eventDate:d} from {Path.GetFileName(filePath)}. Created: {createdCount}. Updated: {updatedCount}. Competitors: {competitorCount}.";
+            var renumberedCount = await SaveAddedTeamsAsync(
+                teamsToAppend, _repository.TrySaveNewTeamAsync, _repository.SaveNewTeamWithNumberRetryAsync);
+            _summaryLabel.Text = $"Loaded {importedTeams.Count} team(s) into '{eventName}' on {eventDate:d} from {Path.GetFileName(filePath)}. Created: {createdCount}. Updated: {updatedCount}. Renumbered: {renumberedCount}. Competitors: {competitorCount}.";
             _summaryLabel.ForeColor = SystemColors.ControlText;
             SetStatus("File loaded successfully.");
             DialogResult = DialogResult.OK;
@@ -459,6 +482,32 @@ public sealed class AdminSpreadsheetImportDialog : Form
         {
             ToggleBusyState(false);
         }
+    }
+
+    internal static async Task<int> SaveAddedTeamsAsync(
+        IEnumerable<TeamRegistration> teams,
+        Func<TeamRegistration, Task<bool>> trySave,
+        Func<TeamRegistration, Task<bool>> saveWithNumberRetry)
+    {
+        var duplicates = new List<TeamRegistration>();
+        foreach (var team in teams)
+        {
+            if (!await trySave(team))
+            {
+                duplicates.Add(team);
+            }
+        }
+
+        var renumberedCount = 0;
+        foreach (var team in duplicates)
+        {
+            if (await saveWithNumberRetry(team))
+            {
+                renumberedCount++;
+            }
+        }
+
+        return renumberedCount;
     }
 
     internal static List<ImportedTeam> ReadSpreadsheet(string filePath, bool hasHeaderRow)
@@ -639,6 +688,7 @@ public sealed class AdminSpreadsheetImportDialog : Form
         _eventDatePicker.Enabled = !busy;
         _fileTypeComboBox.Enabled = !busy;
         _hasHeaderCheckBox.Enabled = !busy;
+        _appendCheckBox.Enabled = !busy;
         _filePathTextBox.Enabled = !busy;
         _browseButton.Enabled = !busy;
         _importButton.Enabled = !busy;

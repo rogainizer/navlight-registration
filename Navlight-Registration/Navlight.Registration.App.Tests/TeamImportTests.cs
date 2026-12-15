@@ -1,10 +1,62 @@
 using ClosedXML.Excel;
+using Navlight.Registration.App.Models;
 using Xunit;
 
 namespace Navlight.Registration.App.Tests;
 
 public sealed class TeamImportTests
 {
+    [Fact]
+    public async Task Append_ReservesAvailableFileNumbersBeforeRenumberingDuplicates()
+    {
+        var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["1"] = "Existing",
+            ["3"] = "Existing three"
+        };
+        var teams = new[]
+        {
+            new TeamRegistration { TeamNumber = "1", Name = "Duplicate one" },
+            new TeamRegistration { TeamNumber = "4", Name = "Available" },
+            new TeamRegistration { TeamNumber = "3", Name = "Duplicate three" }
+        };
+
+        Task<bool> TrySave(TeamRegistration team)
+            => Task.FromResult(saved.TryAdd(team.TeamNumber, team.Name));
+
+        Task<bool> Retry(TeamRegistration team)
+        {
+            if (saved.TryAdd(team.TeamNumber, team.Name))
+            {
+                return Task.FromResult(false);
+            }
+
+            team.TeamNumber = (saved.Keys.Max(int.Parse) + 1).ToString();
+            saved.Add(team.TeamNumber, team.Name);
+            return Task.FromResult(true);
+        }
+
+        var renumbered = await AdminSpreadsheetImportDialog.SaveAddedTeamsAsync(teams, TrySave, Retry);
+
+        Assert.Equal(2, renumbered);
+        Assert.Equal("Existing", saved["1"]);
+        Assert.Equal("Existing three", saved["3"]);
+        Assert.Equal("Available", saved["4"]);
+        Assert.Equal("Duplicate one", saved["5"]);
+        Assert.Equal("Duplicate three", saved["6"]);
+    }
+
+    [Fact]
+    public async Task Append_PropagatesSaveErrors()
+    {
+        var teams = new[] { new TeamRegistration { TeamNumber = "1" } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            AdminSpreadsheetImportDialog.SaveAddedTeamsAsync(
+                teams,
+                _ => Task.FromException<bool>(new InvalidOperationException("Save failed")),
+                _ => Task.FromResult(true)));
+    }
+
     [Fact]
     public void Spreadsheet_ReadsWorkbookOpenForWriting()
     {

@@ -52,7 +52,7 @@ In the admin team import dialog, select **Spreadsheet** for an Excel workbook, o
 
 The installed app includes an Entero example at `EntryLists\entero.csv`. Reinstalling replaces this file, so save changes elsewhere.
 
-Use one row per competitor. Rows with the same team number are grouped, and missing categories and courses are created for the selected event. Importing an existing team replaces its competitor list. For all formats, team and competitor names are trimmed, `&` becomes `and`, and parentheses and commas are removed.
+Use one row per competitor. Rows with the same team number are grouped, and missing categories and courses are created for the selected event. By default, importing an existing team replaces its competitor list. Select **Add entries** to keep existing teams and add the imported teams instead. Duplicate team numbers are reassigned to the next number after the highest existing numeric team number, after reserving non-conflicting numbers from the file. For all formats, team and competitor names are trimmed, `&` becomes `and`, and parentheses and commas are removed.
 
 Save any spreadsheet changes before importing. If loading fails, details appear in the import dialog. Database errors can occur after some data has been loaded; check the team list before retrying.
 

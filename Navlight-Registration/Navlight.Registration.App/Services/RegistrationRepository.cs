@@ -403,6 +403,18 @@ public sealed class RegistrationRepository
 
     internal async Task<bool> SaveNewTeamWithNumberRetryAsync(TeamRegistration registration)
     {
+        if (await TrySaveNewTeamAsync(registration))
+        {
+            return false;
+        }
+
+        registration.TeamNumber = await GetNextTeamNumberAsync(registration.EventId);
+        await SaveAdminTeamAsync(registration);
+        return true;
+    }
+
+    internal async Task<bool> TrySaveNewTeamAsync(TeamRegistration registration)
+    {
         if (registration.TeamId != 0)
         {
             throw new InvalidOperationException("Only a new team can be saved with a team number retry.");
@@ -411,13 +423,11 @@ public sealed class RegistrationRepository
         try
         {
             await SaveAdminTeamAsync(registration);
-            return false;
+            return true;
         }
         catch (MySqlException ex) when (IsDuplicateTeamNumber(ex.Number, ex.Message))
         {
-            registration.TeamNumber = await GetNextTeamNumberAsync(registration.EventId);
-            await SaveAdminTeamAsync(registration);
-            return true;
+            return false;
         }
     }
 
